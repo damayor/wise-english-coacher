@@ -7,14 +7,18 @@ compatibility_date = "2026-09-06"
 # DST (see TASKS.md § 4): 16:00 UTC = 18:00 CEST (summer, currently in effect).
 # Once CET resumes (~late Oct) this drifts to 19:00 local — bump the hour
 # below to 17 for winter, or back to 16 when CEST resumes.
-# Daily 20:00 Europe/Berlin — the German reminder. Same DST caveat as above:
-# 18:00 UTC = 20:00 CEST (summer). Bump to 19 when CET resumes (~late Oct).
-crons = ["0 16 * * 2,5", "0 18 * * *"]
+# Daily 12:45 and 18:00 Europe/Berlin — the German reminder, split into two
+# messages. Same DST caveat as above: 10:45/16:00 UTC = 12:45/18:00 CEST
+# (summer). Bump both hours by 1 when CET resumes (~late Oct).
+# Only the 12:45 run calls the model (see deu-berichter/src/reminder-de.js);
+# it selects DE_REMINDER_COUNT mistakes, sends half, and stashes the rest for
+# the 18:00 run to send without a second call.
+crons = ["0 16 * * 2,5", "45 10 * * *", "0 16 * * *"]
 
 [vars]
 MODEL = "claude-sonnet-4-6"
 QUIZ_QUESTION_COUNT = "5"   # 5-10; how many questions scheduled quizzes generate
-DE_REMINDER_COUNT = "5"     # 1-8; how many mistakes the daily German reminder shows
+DE_REMINDER_COUNT = "12"    # 1-12; split across the 10:30 and 18:00 German reminders
 DE_CHAT_ID = "david"        # the chat_id the /deu skill writes into mistakes_de
 
 [[d1_databases]]

@@ -297,6 +297,34 @@ A/B/C as a plain text message.
 
 ---
 
+## 6. Considered: split English/German into two separate Node.js projects
+
+Raised 2026-09-25 after adding the twice-daily German reminder split (§ CLAUDE.md
+"The German reminder sends twice a day from one model call"). Not started — recorded
+here so the tradeoff isn't re-derived from scratch later.
+
+The mixing today: one `wrangler.toml`/`worker.js` dispatches both languages by
+`event.cron`, `deu-berichter/` imports `src/telegram.js` from the English side, and
+both bots' crons and D1 bindings live in the same deploy. CLAUDE.md already fences
+this off (`deu-berichter/` owns its own migrations/scripts, `src/` may never import
+from it) — the open question is whether that fence is enough or whether the two
+should be fully separate deployables.
+
+- [ ] **Decide the split boundary** — two Workers (two `wrangler.toml`, two deploys,
+      two webhooks) vs. two npm packages in a monorepo still deployed as one Worker.
+      A full split doubles deploy/secret-management overhead for a personal PoC;
+      weigh that against how much the shared `worker.js` dispatch is actually
+      costing in confusion.
+- [ ] **If splitting for real**: `src/telegram.js` needs to be duplicated or
+      published as a shared package, since `deu-berichter/` currently reaches
+      into `src/` and the constraint is nothing may import the other direction.
+- [ ] **Migrate cron ownership** — each project would own its own
+      `[triggers] crons` instead of `worker.js` dispatching on `event.cron`.
+- [ ] **Re-verify the two-database rule still holds** post-split: `DB_DE` must
+      stay written only by the `/deu` skill, never by the English project.
+
+---
+
 ## Notes
 
 - Categories are fixed: `Spelling`, `Grammar and Prepositions`, `Vocabulary`,

@@ -15,7 +15,7 @@ const MODEL =
 
 const DEFAULT_REMINDER_COUNT = 5;
 const MIN_REMINDERS = 1;
-const MAX_REMINDERS = 8;
+const MAX_REMINDERS = 12;
 
 // How many rows are handed to the model. The whole history is the selection
 // pool, but a diary habit grows it without bound, so cap what one call carries.
@@ -41,13 +41,12 @@ Rank by how much an error betrays a low level, not by how often it appears:
 Prefer a recurring error over a one-off when severity ties, and cover different problems rather than five variations of one.
 
 Return ONLY valid JSON, no markdown fences, no preamble, matching exactly this shape:
-{"reminders":[{"id":the id of the input row, copied exactly as a number,"category":"the category exactly as given in the input","wrong":"the wrong fragment","right":"the corrected fragment","why":"one short sentence in SPANISH saying which rule was broken and why it sounds B1","rule":"the rule as a compact German tag, e.g. 'warten AUF + Akkusativ' or 'Nebensatz: Verb am Ende'"}]}
+{"reminders":[{"id":the id of the input row, copied exactly as a number,"category":"the category exactly as given in the input","wrong":"the wrong fragment","right":"the corrected fragment","rule":"the rule as a compact German tag, e.g. 'warten AUF + Akkusativ' or 'Nebensatz: Verb am Ende'"}]}
 
 Rules:
 - Never invent a mistake that is not in the input.
 - "id" must be copied verbatim from the input row you picked. It is how the sent mistake is recorded, so a wrong or missing id breaks the review cycle.
 - Never return the same input id twice in one response.
-- "why" is always in Spanish, max ~20 words, concrete — name the rule, do not moralise.
 - "rule" is always German, a tag not a sentence, max ~6 words.
 - Return at most ${reminderCount} reminders, fewer if the input genuinely has fewer severe ones.`;
 }
@@ -131,7 +130,6 @@ export function formatReminder(reminders, { cycle = 1 } = {}) {
   reminders.forEach((reminder, index) => {
     lines.push(`${index + 1}. ❌ ${reminder.wrong} → ✅ ${reminder.right}`);
     if (reminder.rule) lines.push(`   [${reminder.rule}]`);
-    if (reminder.why) lines.push(`   ${reminder.why}`);
     lines.push("");
   });
 
@@ -206,6 +204,37 @@ export function createGermanMistakeReader(db) {
           .bind(Number(reminder.id), String(chatId), cycle, sentAt)
       );
       await db.batch(statements);
+    },
+
+    // Stashes the afternoon's half of a split selection so the 18:00 run can
+    // send it without a second model call. Replaces any leftover pending
+    // batch for this chat — there should never be more than one in flight.
+    async savePending(reminders, { chatId = "david", cycle }) {
+      if (!reminders?.length) return;
+      await db
+        .prepare(
+          `INSERT INTO reminder_pending (chat_id, cycle, reminders, created_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT (chat_id) DO UPDATE SET
+             cycle = excluded.cycle,
+             reminders = excluded.reminders,
+             created_at = excluded.created_at`
+        )
+        .bind(String(chatId), cycle, JSON.stringify(reminders), new Date().toISOString())
+        .run();
+    },
+
+    // Reads back and clears the stashed afternoon batch. Deleting on read
+    // means a retry of the 18:00 run finds nothing rather than resending.
+    async takePending({ chatId = "david" } = {}) {
+      const row = await db
+        .prepare(`SELECT cycle, reminders FROM reminder_pending WHERE chat_id = ?`)
+        .bind(String(chatId))
+        .first();
+      if (!row) return null;
+
+      await db.prepare(`DELETE FROM reminder_pending WHERE chat_id = ?`).bind(String(chatId)).run();
+      return { cycle: row.cycle, reminders: JSON.parse(row.reminders) };
     },
   };
 }

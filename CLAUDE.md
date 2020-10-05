@@ -44,9 +44,10 @@ yarn here — a second lockfile would drift from the first.
   and read here for the daily reminder. The Worker never writes to `DB_DE`, and `wrangler.toml`
   gives it no `migrations_dir` — this repo does not own that schema.
 - **Scheduled jobs:** `scheduled()` receives every cron on the Worker, so it dispatches on
-  `event.cron` — `0 16 * * 2,5` runs the English quiz, `0 18 * * *` the German reminder
-  (`deu-berichter/src/reminder-de.js`). An unrecognised cron falls back to the quiz.
-  Cloudflare crons are UTC and do not shift for DST; both hours need bumping when CET resumes.
+  `event.cron` — `0 16 * * 2,5` runs the English quiz, `45 10 * * *` and `0 16 * * *` the German
+  reminder's morning and afternoon halves (`deu-berichter/src/reminder-de.js`). An unrecognised
+  cron falls back to the quiz. Cloudflare crons are UTC and do not shift for DST; all three
+  hours need bumping when CET resumes.
 - **Everything German lives in `deu-berichter/`** — the D1 migrations, the Claude Project
   instructions, and the reminder's module and preview script. The one exception is the
   dispatch in `worker.js`, which must stay at the root because Cloudflare deploys from there.
@@ -59,6 +60,14 @@ yarn here — a second lockfile would drift from the first.
   the rows actually offered, so a hallucinated id cannot retire a mistake David never saw), and
   `markSent` runs **only after** Telegram accepted the message — a failed send must leave those
   mistakes eligible tomorrow rather than burning them.
+- **The German reminder sends twice a day from one model call.** The 12:45 run
+  (`runGermanReminderMorning`) selects `DE_REMINDER_COUNT` (12) mistakes, sends the first half,
+  and stashes the second half in `reminder_pending` (one row per `chat_id`, migration
+  `0003_reminder_pending.sql`). The 18:00 run (`runGermanReminderAfternoon`) only reads and
+  clears that row — it never calls the model. If nothing is pending (morning run failed, or the
+  pool was too small), the afternoon run skips silently rather than paying for a second
+  selection call. Both halves call `markSent` only once Telegram has accepted that half's
+  message.
 - **The German reminder uses its own Telegram bot** (`TELEGRAM_BOT_TOKEN_DE` +
   `DE_TELEGRAM_CHAT_ID`) so that replying to it in German never reaches the English
   correction flow, which would file the mistake in the wrong database. Both fall back to the

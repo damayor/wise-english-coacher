@@ -8,6 +8,7 @@ import {
   createGermanMistakeReader,
   selectSevereMistakes,
   formatReminder,
+  clampReminderCount,
 } from "./deu-berichter/src/reminder-de.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -15,7 +16,10 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 // Cron expressions as wrangler.toml declares them. scheduled() fires for every
 // trigger on the Worker, so the handler must dispatch on which one ran.
 const QUIZ_CRON = "0 16 * * 2,5";
-const GERMAN_REMINDER_CRON = "0 18 * * *";
+// 12:45 and 18:00 Europe/Berlin. Same DST caveat as the quiz cron: these are
+// UTC and do not shift, so both need bumping by an hour when CET resumes.
+const GERMAN_REMINDER_MORNING_CRON = "45 10 * * *";
+const GERMAN_REMINDER_AFTERNOON_CRON = "0 16 * * *";
 
 function jsonError(message, status) {
   return new Response(JSON.stringify({ error: message }), {
@@ -99,8 +103,9 @@ export default {
 
   async scheduled(event, env, ctx) {
     // Unknown cron: run the quiz, which is what the single trigger used to do.
-    const task =
-      event.cron === GERMAN_REMINDER_CRON ? runGermanReminder : runEnglishQuiz;
+    let task = runEnglishQuiz;
+    if (event.cron === GERMAN_REMINDER_MORNING_CRON) task = runGermanReminderMorning;
+    if (event.cron === GERMAN_REMINDER_AFTERNOON_CRON) task = runGermanReminderAfternoon;
     ctx.waitUntil(task(env));
   },
 };
@@ -139,9 +144,9 @@ async function runEnglishQuiz(env) {
   );
 }
 
-// Read-only on the German database: this sends a reminder, it never records a
-// mistake. Writes to mistakes_de happen through the /deu skill only.
-async function runGermanReminder(env) {
+// Shared setup for both German reminder runs: token/chat id resolution and
+// the DB_DE reader. Returns null (after logging) when a run can't proceed.
+function germanReminderContext(env) {
   // The German reminder goes through its own Telegram bot, so replying to it in
   // German never reaches the English correction flow. Both fall back to the
   // English bot's credentials so a missing secret degrades to a delivered
@@ -152,7 +157,7 @@ async function runGermanReminder(env) {
     console.error(
       "German reminder skipped: no Telegram token or chat id available"
     );
-    return;
+    return null;
   }
   if (!env.TELEGRAM_BOT_TOKEN_DE) {
     console.warn(
@@ -161,11 +166,27 @@ async function runGermanReminder(env) {
   }
   if (!env.DB_DE) {
     console.error("German reminder skipped: DB_DE binding is missing");
-    return;
+    return null;
   }
 
-  const deChatId = env.DE_CHAT_ID || "david";
-  const reader = createGermanMistakeReader(env.DB_DE);
+  return {
+    telegram: createTelegramClient(token),
+    chatId,
+    deChatId: env.DE_CHAT_ID || "david",
+    reader: createGermanMistakeReader(env.DB_DE),
+  };
+}
+
+// 10:30 run: the only one that calls the model. Selects DE_REMINDER_COUNT
+// (12 by default, split across the day) mistakes in one call, sends the
+// first half now, and stashes the second half for the 18:00 run — one call
+// instead of two keeps the token cost the same as a single daily reminder.
+// Read-only on mistakes_de; only /deu writes there.
+async function runGermanReminderMorning(env) {
+  const ctx = germanReminderContext(env);
+  if (!ctx) return;
+  const { telegram, chatId, deChatId, reader } = ctx;
+
   const { mistakes, cycle, cycleComplete } = await reader.getCandidates({
     chatId: deChatId,
   });
@@ -177,20 +198,52 @@ async function runGermanReminder(env) {
     console.log(`German reminder: cycle complete, starting cycle ${cycle}`);
   }
 
+  const reminderCount = clampReminderCount(env.DE_REMINDER_COUNT ?? 12);
   const reminders = await selectSevereMistakes(mistakes, {
     apiKey: env.ANTHROPIC_API_KEY,
     model: env.MODEL,
-    reminderCount: env.DE_REMINDER_COUNT,
+    reminderCount,
   });
   if (!reminders.length) {
     console.error("German reminder skipped: no reminders selected");
     return;
   }
 
-  const telegram = createTelegramClient(token);
-  await telegram.sendMessage(chatId, formatReminder(reminders, { cycle }));
+  const half = Math.ceil(reminders.length / 2);
+  const morning = reminders.slice(0, half);
+  const afternoon = reminders.slice(half);
 
+  await telegram.sendMessage(chatId, formatReminder(morning, { cycle }));
   // Recorded only after Telegram accepted the message: if the send throws, the
   // mistakes stay unsent and come back tomorrow rather than being skipped.
-  await reader.markSent(reminders, { chatId: deChatId, cycle });
+  await reader.markSent(morning, { chatId: deChatId, cycle });
+
+  if (afternoon.length) {
+    await reader.savePending(afternoon, { chatId: deChatId, cycle });
+  }
+}
+
+// 18:00 run: no model call. Sends whatever the 10:30 run stashed. If there
+// is nothing pending (morning run failed, or the pool had fewer than two
+// reminders' worth), it skips silently rather than paying for a second
+// selection call just to fill the evening slot.
+async function runGermanReminderAfternoon(env) {
+  const ctx = germanReminderContext(env);
+  if (!ctx) return;
+  const { telegram, chatId, deChatId, reader } = ctx;
+
+  const pending = await reader.takePending({ chatId: deChatId });
+  if (!pending) {
+    console.log("German reminder (afternoon) skipped: nothing pending");
+    return;
+  }
+
+  await telegram.sendMessage(
+    chatId,
+    formatReminder(pending.reminders, { cycle: pending.cycle })
+  );
+  await reader.markSent(pending.reminders, {
+    chatId: deChatId,
+    cycle: pending.cycle,
+  });
 }
