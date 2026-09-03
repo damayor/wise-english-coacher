@@ -1,0 +1,14 @@
+{
+  "name": "english-feedback-bot",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Telegram bot: writes a diary entry, gets English feedback from Claude, logs errors by category.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "node-telegram-bot-api": "^0.66.0",
+    "dotenv": "^16.4.5"
+  }
+}
