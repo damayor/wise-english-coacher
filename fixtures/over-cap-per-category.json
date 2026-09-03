@@ -1,0 +1,29 @@
+{
+  "correctedText": "I depend on my team, I am good at debugging, I am interested in performance, and I am married to a teacher.",
+  "mistakes": [
+    {
+      "category": "Grammar and Prepositions",
+      "original": "I depend of my team",
+      "corrected": "I depend on my team",
+      "explanation": "\"Depend\" takes \"on\"."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "good in debugging",
+      "corrected": "good at debugging",
+      "explanation": "\"Good at\" for skills."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "interested for performance",
+      "corrected": "interested in performance",
+      "explanation": "\"Interested in\" is the fixed pairing."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "married with a teacher",
+      "corrected": "married to a teacher",
+      "explanation": "English says \"married to\", unlike Spanish \"casado con\"."
+    }
+  ]
+}

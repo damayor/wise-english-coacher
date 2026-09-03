@@ -1,0 +1,29 @@
+{
+  "correctedText": "I am 25 years old and I work as a software engineer. I depend on my team to ship on time, so I always make an effort to communicate clearly. Could you please review my pull request when you have a moment?",
+  "mistakes": [
+    {
+      "category": "Vocabulary",
+      "original": "I work like a software engineer",
+      "corrected": "I work as a software engineer",
+      "explanation": "\"As\" states a role; \"like\" means resembling."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "I depend of my team",
+      "corrected": "I depend on my team",
+      "explanation": "\"Depend\" always takes the preposition \"on\"."
+    },
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "I always do an effort",
+      "corrected": "I always make an effort",
+      "explanation": "English collocates \"make\" with \"effort\", never \"do\"."
+    },
+    {
+      "category": "Register",
+      "original": "Review my pull request now",
+      "corrected": "Could you please review my pull request",
+      "explanation": "A request to a colleague needs softening to stay polite."
+    }
+  ]
+}

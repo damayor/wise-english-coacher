@@ -1,0 +1,17 @@
+{
+  "correctedText": "I refactored the `parse()` helper today (the one in src/utils.js) — it went from ~200 lines to 80! The diff is +80/-200. My notes: item #1, item #2... TODO: check the [edge case] {rare} | it fails when x < 3 * 2. 🎉",
+  "mistakes": [
+    {
+      "category": "Grammar and Prepositions",
+      "original": "it fails when x < 3 * 2",
+      "corrected": "it fails when x < 3 * 2",
+      "explanation": "Escaping check: <, * and digits must survive MarkdownV2 (100% needed)."
+    },
+    {
+      "category": "Vocabulary",
+      "original": "TODO: check the [edge case] {rare}",
+      "corrected": "TODO: check the [edge case] {rare}",
+      "explanation": "Brackets, braces and a colon — all reserved chars — in one line!"
+    }
+  ]
+}

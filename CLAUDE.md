@@ -7,18 +7,32 @@ review (daily/weekly mini-tests — not built yet, see Roadmap).
 
 ## Commands
 
-- `npm install` — install dependencies
-- `npm start` (= `node index.js`) — run the bot locally via long polling (no webhook/deploy needed for dev)
+- `pnpm install` — install dependencies
+- `pnpm start` (= `node index.js`) — run the bot locally via long polling (no webhook/deploy needed for dev)
 - No test suite yet, no build step, no linter configured.
+
+Package manager is **pnpm** (`pnpm-lock.yaml` is the committed lockfile). Don't use npm or
+yarn here — a second lockfile would drift from the first.
 
 ## Architecture
 
 - **Runtime:** plain Node.js (ESM, `"type": "module"`), no framework.
-- **Entry point:** `index.js` — single file, everything lives here for now.
+- **Entry point:** `index.js` — env checks, bot wiring and the message handler only.
+  Everything else lives in `src/`: `feedback.js` (the API call), `feedback.fake.js`
+  (canned stand-in), `reply.js` (`buildReply`), `format.js`, `log.js`, `categories.js`.
+- **Keep `src/` importable without side effects.** `TelegramBot` is constructed only in
+  `index.js`; importing anything under `src/` must never open a polling connection, or
+  the local scripts and tests would start a second bot instance (Telegram answers that
+  with a 409 and the running bot stops receiving updates).
+- **Local testing without the API:** `MOCK_API=true` swaps in `feedback.fake.js`
+  (`pnpm dev:mock`), and `pnpm preview` renders replies from `fixtures/` straight to
+  the terminal. Add a fixture whenever you touch reply formatting.
 - **Telegram transport:** `node-telegram-bot-api`, `polling: true` (dev mode). Production
   will switch to a webhook once deployed (see Roadmap) — do not assume polling survives deploy.
 - **Model calls:** raw `fetch` to `https://api.anthropic.com/v1/messages`, no SDK.
-  Model ID: `claude-sonnet-5`. System prompt forces strict JSON output
+  Model ID: `claude-sonnet-4-6`, defined once in the `MODEL` constant in `index.js` —
+  change it there, not inline in the request body. Note the ID carries no date suffix.
+  System prompt forces strict JSON output
   (`correctedText` + `mistakes[]`), parsed manually — no `tools`/structured-output param used yet.
 - **Storage:** `error-log.json`, a flat local JSON file, append-only. This is a placeholder —
   it will NOT survive a serverless deploy (ephemeral filesystem). When we move to Cloudflare
@@ -26,16 +40,33 @@ review (daily/weekly mini-tests — not built yet, see Roadmap).
   across restarts on a hosted platform.
 - **Formatting:** Telegram MarkdownV2. All dynamic text MUST go through `escapeMdV2()` before
   sending — MarkdownV2 throws a 400 error on unescaped reserved characters
-  (`_*[]()~\`>#+-=|{}.!\`). Bolding is done via a `§§...§§` marker pattern
-  (`boldFragmentAccumulating` + `finalizeMarkdown`) so we can locate/wrap fragments
-  before escaping the rest of the string.
+  (`_*[]()~\`>#+-=|{}.!\`). Bolding uses **index ranges**, not inline markers:
+  `boldFragments()` locates each fragment as a `[start, end)` range, `mergeRanges()`
+  collapses overlapping ones, and `buildBoldedText()` walks the string once, escaping
+  as it goes and emitting `*` only at range boundaries.
+  Do not go back to a marker/sentinel character: the previous `§§...§§` scheme produced
+  nested bold (`*a *b**`) whenever one corrected fragment was a substring of another,
+  which Telegram rejects with an opaque 400. Overlaps are normal model output.
+- **Before shipping any change to the reply format, run `pnpm validate`** (must stay 9/9).
+  It catches unescaped reserved chars, unbalanced and nested `*`. Add a fixture for
+  whatever shape you just introduced.
 
 ## Error categories (fixed, used across prompt + log + UI)
 
-`Vocabulary`, `Grammar and Prepositions`, `Collocations or Verb patterns`, `Register`
+`Grammar and Prepositions` (G&P), `Vocabulary` (V), `Collocations or Verb patterns`
+(C&VP), `Register` (R). The reply shows the abbreviations to keep headers compact.
 
-Don't add/rename categories without updating the system prompt in `getFeedback()` AND
-the `CATEGORIES` array — they must stay in sync or the grouping in the reply breaks.
+Don't add/rename categories without updating the system prompt in `src/feedback.js`
+AND both `CATEGORIES` and `CATEGORY_ABBREVIATIONS` in `src/categories.js` — they must
+stay in sync or the grouping in the reply breaks.
+
+- **Display cap:** `MAX_PER_CATEGORY` (2) limits how many mistakes are *shown* per
+  category; the rest collapse into a "+N more" line. The log still receives every
+  mistake — the spaced-repetition tests need the full set, so don't push the cap
+  into `appendToLog`.
+- **No mistakes** → a congratulation line instead of the list. Picked deterministically
+  from the text length so the same entry always renders identically (keeps snapshots
+  stable).
 
 ## Secrets
 

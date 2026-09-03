@@ -5,7 +5,12 @@
   "description": "Telegram bot: writes a diary entry, gets English feedback from Claude, logs errors by category.",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "dev:mock": "MOCK_API=true node index.js",
+    "preview": "node scripts/preview.js",
+    "validate": "node scripts/validate-md.js",
+    "render": "node scripts/render.js",
+    "repl": "node scripts/repl.js"
   },
   "dependencies": {
     "node-telegram-bot-api": "^0.66.0",

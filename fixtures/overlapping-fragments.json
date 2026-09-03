@@ -1,0 +1,17 @@
+{
+  "correctedText": "I am looking forward to the release, and I make an effort to test every edge case.",
+  "mistakes": [
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "I do an effort",
+      "corrected": "make an effort",
+      "explanation": "Longer fragment, bolded first."
+    },
+    {
+      "category": "Vocabulary",
+      "original": "an effort",
+      "corrected": "effort",
+      "explanation": "Substring of the previous fragment — checks the §§ markers don't nest."
+    }
+  ]
+}

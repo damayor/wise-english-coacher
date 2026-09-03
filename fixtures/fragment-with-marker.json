@@ -1,0 +1,11 @@
+{
+  "correctedText": "Under § 5.2 of the contract, I make an effort to document every change.",
+  "mistakes": [
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "I do an effort",
+      "corrected": "make an effort",
+      "explanation": "Defensive case: § is the internal bold marker, so it corrupts the split."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "correctedText": "I spent the morning reviewing pull requests and the afternoon writing documentation.",
+  "mistakes": [
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "I passed the morning",
+      "corrected": "I devoted the morning",
+      "explanation": "The corrected fragment is absent from correctedText, so nothing gets bolded."
+    }
+  ]
+}

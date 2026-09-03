@@ -1,0 +1,35 @@
+{
+  "correctedText": "Last week I was very busy at work. I had to explain the new architecture to my manager, and I was looking forward to finishing the sprint. In the end I succeeded in closing every ticket, which made me feel proud of the team.",
+  "mistakes": [
+    {
+      "category": "Grammar and Prepositions",
+      "original": "I was very busy in work",
+      "corrected": "I was very busy at work",
+      "explanation": "\"At work\" is the fixed phrase for being in the workplace."
+    },
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "explain my manager the architecture",
+      "corrected": "explain the architecture to my manager",
+      "explanation": "\"Explain\" needs \"to\" before the person, never a direct object."
+    },
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "looking forward to finish",
+      "corrected": "looking forward to finishing",
+      "explanation": "\"Look forward to\" is followed by a gerund, not an infinitive."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "I succeeded to close",
+      "corrected": "I succeeded in closing",
+      "explanation": "\"Succeed\" takes \"in\" plus a gerund."
+    },
+    {
+      "category": "Vocabulary",
+      "original": "proud from the team",
+      "corrected": "proud of the team",
+      "explanation": "The adjective \"proud\" pairs with \"of\"."
+    }
+  ]
+}

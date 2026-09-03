@@ -1,0 +1,17 @@
+{
+  "correctedText": "I have been working on this feature for two weeks, and it is finally ready for review.",
+  "mistakes": [
+    {
+      "category": "Vocabulary",
+      "original": "ready to review",
+      "corrected": "ready for review",
+      "explanation": "\"Ready for\" plus a noun is the natural pairing here."
+    },
+    {
+      "category": "Spelling",
+      "original": "finaly",
+      "corrected": "finally",
+      "explanation": "Category not in CATEGORIES — the reply builds a bucket for it on the fly."
+    }
+  ]
+}
