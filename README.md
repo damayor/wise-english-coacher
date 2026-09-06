@@ -37,14 +37,25 @@ for local development. Open your bot in Telegram, send `/start`, then send a par
 
 Feedback is grouped into four fixed categories, shown abbreviated in the reply:
 
-| Abbrev. | Category |
-| --- | --- |
-| `G&P` | Grammar and Prepositions |
-| `V` | Vocabulary |
-| `C&VP` | Collocations or Verb patterns |
-| `R` | Register |
+| Abbrev. | Category | What it means |
+| --- | --- | --- |
+| `S` | Spelling | The word is misspelled or isn't an English word |
+| `G&P` | Grammar and Prepositions | Agreement, tense, articles, word order, wrong preposition |
+| `V` | Vocabulary | Real word, wrong meaning — usually a false friend |
+| `C&VP` | Collocations or Verb patterns | All words valid, but natives don't combine them that way |
+| `R` | Register | Correct, but wrong formality for the context |
 
-At most **2 mistakes per category** are shown; any extra are summarised as a
+The `V` vs `C&VP` line matters and the model gets it wrong without guidance:
+`correctur → corrector` is `S`, `actually → currently` is `V`, and
+`following the use → monitoring the usage` is `C&VP` (every word was valid English).
+
+Explanations are **conditional**: the model omits them when seeing the correction is
+enough (spelling, agreement, plurals, articles) and includes them when there's a
+reusable pattern (word order, collocations, false friends, governed prepositions,
+register). This is enforced in the system prompt, so the tokens are never generated
+in the first place — filtering them at display time would save nothing.
+
+At most **`MAX_PER_CATEGORY` mistakes per category** (currently 3) are shown; any extra are summarised as a
 "+N more in this category" line. Every mistake still reaches `error-log.json` —
 the cap trims the message, not the record, since the planned mini-tests need the
 full set. An entry with no mistakes gets a high five instead of a list.

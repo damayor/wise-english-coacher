@@ -60,7 +60,7 @@ Don't add/rename categories without updating the system prompt in `src/feedback.
 AND both `CATEGORIES` and `CATEGORY_ABBREVIATIONS` in `src/categories.js` — they must
 stay in sync or the grouping in the reply breaks.
 
-- **Display cap:** `MAX_PER_CATEGORY` (2) limits how many mistakes are *shown* per
+- **Display cap:** `MAX_PER_CATEGORY` (currently 3) limits how many mistakes are *shown* per
   category; the rest collapse into a "+N more" line. The log still receives every
   mistake — the spaced-repetition tests need the full set, so don't push the cap
   into `appendToLog`.

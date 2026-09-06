@@ -1,0 +1,33 @@
+{
+  "correctedText": "I finally started using the Anthropic API key at a cost of 5 EUR. I am monitoring the usage on the Claude platform dashboard, but it has not been updated yet.",
+  "mistakes": [
+    {
+      "category": "Spelling",
+      "original": "Anthropic API kei",
+      "corrected": "Anthropic API key"
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "started then finally using",
+      "corrected": "finally started using",
+      "explanation": "Adverbs like 'finally' precede the main verb, they don't split the verb phrase."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "it have not been updated",
+      "corrected": "it has not been updated"
+    },
+    {
+      "category": "Collocations or Verb patterns",
+      "original": "following the use",
+      "corrected": "monitoring the usage",
+      "explanation": "'Monitor usage' is the standard pairing for tracking consumption of a service."
+    },
+    {
+      "category": "Grammar and Prepositions",
+      "original": "on the dashboard of platform claude",
+      "corrected": "on the Claude platform dashboard",
+      "explanation": "Noun modifiers come before the noun they describe, not after."
+    }
+  ]
+}

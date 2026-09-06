@@ -24,7 +24,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ---
 
-## 1. Local testing WITHOUT the Claude API  ← priority
+## 1. Local testing WITHOUT the Claude API  (1.1–1.3 and 1.6 done; 1.4–1.5 pending)
 
 > **Two MarkdownV2 bugs found and fixed (2026-09-03).** `pnpm validate` is now 9/9.
 > Both came from the `§§` marker scheme, which § 1.6 replaced with index ranges.
@@ -137,48 +137,122 @@ Everything here runs from the repo with plain `node`.
 
 ---
 
-## 2. Feature: daily mini-test
+## Goal: bot running with the laptop off, plus a daily quiz at noon
 
-- [ ] Read the day's entries from `error-log.json` (filter by `timestamp`).
-- [ ] Generate 1–2 multiple-choice questions from those mistakes.
-- [ ] `/test` command in Telegram to trigger it on demand.
-- [ ] Handle the answer (inline keyboard) and reply right/wrong with the explanation.
-- [ ] Fixture + local test for the question generator using a canned `error-log.json`
-      (no API — a fixture log in, questions out).
-- [ ] Empty-day case: no mistakes logged today → a friendly message, not a crash.
+The two remaining wants are **deploy** (so the PC can be off) and a **scheduled
+noon quiz** over the last 24h. They are one project, not two: the quiz needs a
+scheduler that only exists once deployed, and it needs a store that survives a
+serverless restart. Hence the order below — § 2 unblocks § 3, which unblocks § 4.
 
-## 3. Feature: weekly mini-test
+Do **not** start § 3 before § 2 is done: writing the quiz against `error-log.json`
+means writing it twice.
 
-- [ ] Broader review across the last 7 days of the log.
-- [ ] Prioritize categories where mistakes repeat.
-- [ ] `/weekly` command.
+---
+
+## 2. Storage that survives a deploy  ← START HERE, blocks everything else
+
+`error-log.json` is a local file. Cloudflare Workers has an ephemeral filesystem:
+after deploy the file is gone on every cold start, and with it the quiz's source
+data. This has to move first.
+
+- [ ] **Define the storage interface** in `src/storage/index.js` — three operations
+      are enough for both the bot and the quiz:
+      `saveMistakes(mistakes, {chatId, at})`,
+      `getMistakesSince(timestamp, {chatId})`,
+      `getRecentEntries(limit, {chatId})`.
+      Everything else (the JSON file, KV, D1) becomes an implementation of this.
+- [ ] **Move the current file logic behind it** — `src/storage/file.js`, wrapping
+      what `src/log.js` already does. `index.js` stops importing `appendToLog`
+      directly and takes a storage object instead.
+- [ ] **Add an in-memory implementation** (`src/storage/memory.js`) so tests and the
+      fake provider never touch the disk.
+- [ ] **Pick D1 over KV.** The quiz needs "every mistake since a timestamp,
+      optionally by category" — that's a query, and KV only does key lookups.
+      Doing it in KV means reading a whole blob and filtering in memory, which
+      stops working once the log is a few months old.
+- [ ] **Write the D1 schema.** One table is enough:
+      `mistakes(id, chat_id, category, original, corrected, explanation, created_at)`.
+      Index on `(chat_id, created_at)` — that's the only access pattern.
+- [ ] **`src/storage/d1.js`** implementing the same interface against D1.
+- [ ] **One-off migration script** to push the existing `error-log.json` into D1,
+      so the history from local testing isn't lost.
+- [ ] **Test both implementations against the same test suite** — same assertions,
+      two backends. That's the point of the interface.
+
+## 3. Deploy: Cloudflare Workers — so the laptop can be off
+
+- [ ] **Verify `node-telegram-bot-api` does NOT run on Workers — do this first.**
+      It depends on Node built-ins and long polling; both are wrong for Workers.
+      Expect to replace it with plain `fetch` calls to `api.telegram.org`. This is
+      a transport rewrite, so confirm it before planning the rest of the work.
+- [ ] **Write `src/telegram.js`** — a tiny client over `fetch`: `sendMessage`,
+      `sendChatAction`, `answerCallbackQuery`, `setWebhook`. This is also what
+      lets the same handler code run locally and on Workers.
+- [ ] **Switch polling → webhook.** Workers can't long-poll: no process stays alive.
+      The Worker's `fetch` handler receives Telegram's POST directly.
+- [ ] **Set a webhook secret** (`secret_token` on `setWebhook`, checked against the
+      `X-Telegram-Bot-Api-Secret-Token` header on every request). Without it the
+      endpoint is public and anyone can forge updates.
+- [ ] **`wrangler.toml`** — D1 binding, cron triggers, and `compatibility_date`.
+- [ ] **Secrets via `wrangler secret put`**, never in the repo: `TELEGRAM_BOT_TOKEN`,
+      `ANTHROPIC_API_KEY`, `TELEGRAM_WEBHOOK_SECRET`.
+- [ ] **Keep the local path working** — `pnpm start` with polling for development,
+      the Worker for production. Both should import the same `src/` handler so
+      behaviour can't drift.
+- [ ] **Check the Anthropic call fits the free tier.** Workers bills CPU time, not
+      wall-clock, so waiting on the API is free — but confirm the request doesn't
+      exceed the subrequest/duration limits.
+- [ ] **Deploy and verify** end to end: send a message, get feedback, confirm the
+      mistake landed in D1.
+
+## 4. Daily quiz at noon (needs § 2 and § 3)
+
+A scheduled multiple-choice quiz over the mistakes from the last 24 hours.
+
+- [ ] **Cron Trigger at noon** in `wrangler.toml`. **Cron runs in UTC** — pick the
+      UTC hour matching noon in your timezone, and remember it shifts with DST.
+      Decide whether to accept the shift or store an explicit timezone.
+- [ ] **`scheduled()` handler** in the Worker, separate from `fetch()`.
+- [ ] **Query the last 24h**: `getMistakesSince(now - 24h)`. Deduplicate — the same
+      mistake repeated three times is one question, not three.
+- [ ] **Generate the questions.** One Claude call, given the mistakes, returning
+      strict JSON: `{questions:[{prompt, options[4], correctIndex, explanation}]}`.
+      Reuse the parsing approach from `src/feedback.js`.
+      2–3 questions is the right size for a daily prompt; more feels like homework.
+- [ ] **Ask the user's own mistake back**, not a generic grammar question — the
+      original sentence with a blank, and the distractors drawn from plausible
+      wrong forms (ideally their own past errors in that category).
+- [ ] **Send with an inline keyboard** (`reply_markup.inline_keyboard`), one button
+      per option, `callback_data` carrying the question id and chosen index.
+- [ ] **Handle the callback** in the `fetch()` handler: Telegram POSTs a
+      `callback_query`. Answer with `answerCallbackQuery` (otherwise the button
+      spins), then edit the message to show right/wrong plus the explanation.
+- [ ] **Store the quiz and the answer** — a `quizzes` table. Without recording what
+      was asked and whether it was right, there's no spaced repetition, just a
+      daily quiz that forgets.
+- [ ] **Empty-day case**: nothing logged in 24h → either stay silent or send a short
+      nudge. Decide which; a bot that messages you daily with "no data" gets muted.
+- [ ] **Local test without waiting for noon** — a `/quiz` command that runs the same
+      code path on demand, plus `wrangler dev --test-scheduled` to fire the cron.
+- [ ] **Fixture + offline test** for the generator: a canned set of mistakes in,
+      questions out, no API call.
+
+## 5. Weekly review (after the daily quiz works)
+
+- [ ] Broader review across the last 7 days.
+- [ ] Prioritise categories where mistakes repeat — that's the actual signal about
+      what isn't sticking.
+- [ ] `/weekly` command plus a second cron trigger.
 - [ ] Local test with a multi-day fixture log.
-
-## 4. Storage migration (blocks deploy)
-
-- [ ] **Abstract storage behind an interface** (`saveMistakes`, `getMistakesSince`) so
-      the JSON file is just one implementation. Do this *before* deploying — the flat
-      file will not survive a serverless filesystem.
-- [ ] Add an in-memory implementation for tests.
-- [ ] Choose KV vs D1 (D1 if the mini-tests need queries by date/category).
-- [ ] Write the migration for the existing local `error-log.json`.
-
-## 5. Deploy: Cloudflare Workers
-
-- [ ] Switch from long polling to a **webhook** (`setWebhook`) — polling does not
-      survive a Workers deploy.
-- [ ] `wrangler.toml` + secrets via `wrangler secret put` (never in the repo).
-- [ ] Replace `node-telegram-bot-api` calls with plain `fetch` to the Telegram Bot API
-      if the library does not run on the Workers runtime — **verify this early**, it can
-      force a rewrite of the transport layer.
-- [ ] Cron Triggers for the daily + weekly tests.
-- [ ] Keep a local dev path working (`pnpm start` with polling, or `wrangler dev`).
 
 ---
 
 ## Notes
 
-- Categories are fixed: `Vocabulary`, `Grammar and Prepositions`,
-  `Collocations or Verb patterns`, `Register`. Changing them means updating the
-  system prompt **and** the `CATEGORIES` array together.
+- Categories are fixed: `Spelling`, `Grammar and Prepositions`, `Vocabulary`,
+  `Collocations or Verb patterns`, `Register`. Changing them means updating
+  `CATEGORIES` and `CATEGORY_ABBREVIATIONS` in `src/categories.js` **and** the
+  system prompt in `src/feedback.js` together.
 - Small, incremental commits — personal PoC, not a team repo.
+- `error-log.json` grows unbounded and has no concurrency guard. Fine for one user
+  typing by hand; § 2 retires it anyway.
