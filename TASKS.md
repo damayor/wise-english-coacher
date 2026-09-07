@@ -26,7 +26,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## 1. Local testing WITHOUT the Claude API  (1.1–1.3 and 1.6 done; 1.4–1.5 pending)
 
-> **Two MarkdownV2 bugs found and fixed (2026-09-03).** `pnpm validate` is now 9/9.
+> **Two MarkdownV2 bugs found and fixed (2026-09-03).** `pnpm validate` is now 10/10.
 > Both came from the `§§` marker scheme, which § 1.6 replaced with index ranges.
 >
 > 1. **Overlapping fragments nested the bold** — the one that would have hit in real
@@ -132,8 +132,21 @@ Everything here runs from the repo with plain `node`.
 - [x] **Overlapping fragments merge into one bold run** instead of nesting.
       Identical repeated fragments collapse to a single range too.
 - [x] **`§` is ordinary text now** — no marker left to collide with.
-- [x] **`pnpm validate` is green: 9/9.** Also spot-checked against realistic diary
+- [x] **`pnpm validate` is green: 10/10.** Also spot-checked against realistic diary
       entries with three deliberate overlaps.
+
+### 1.7 Category assignment and provider output — DONE
+
+- [x] **Keep category grouping working after the September 3 refactor.** The local
+      bot now displays mistakes under their actual category instead of collapsing
+      valid classifications into one heading.
+- [x] **Strengthen the Claude contract.** The system prompt requires exactly one of
+      the five known categories and explicitly forbids `Other` or a missing category.
+- [x] **Normalize harmless label variations** such as `grammar & prepositions`
+      before grouping, while preserving unexpected values for diagnosis instead of
+      silently guessing a category.
+- [x] **Verify locally with the real Telegram path.** Category divisions were tested
+      successfully on 2026-09-06; the MarkdownV2 fixture suite remains 10/10.
 
 ---
 
@@ -146,6 +159,40 @@ serverless restart. Hence the order below — § 2 unblocks § 3, which unblocks
 
 Do **not** start § 3 before § 2 is done: writing the quiz against `error-log.json`
 means writing it twice.
+
+### Hosting decision note (2026-09-06)
+
+Finding a service that is genuinely free, keeps a Telegram bot available, and can
+reliably reach the Claude API is harder than it first appears. Free tiers often
+sleep, impose monthly limits, require a card, or do not provide a process that is
+always ready to receive messages. “Free” therefore needs to be verified against
+actual uptime, limits, cold starts, and API/network support before choosing the
+host.
+
+Open alternatives to evaluate:
+
+- **Cloudflare Workers + webhook:** still the most natural serverless option for
+      a bot that must run with the laptop off. Telegram sends updates to the Worker,
+      so there is no permanent process to keep alive. This requires replacing
+      `node-telegram-bot-api` with Telegram's HTTP API and using D1/KV for persistent
+      data. Webhook delivery must be tested carefully: the handler needs to acknowledge
+      quickly, process work asynchronously where supported, and handle Telegram retries
+      and duplicate updates. This matters especially given the existing concern that
+      asynchronous webhook handling with Telegram has not been reliable in practice.
+- **A small always-on host:** compare Fly.io, a low-cost VPS, and other providers
+      that can run the current Node polling process. Confirm whether the free allowance
+      is real and sustainable; Fly.io may still require billing details or incur cost
+      outside its allowance.
+- **Python migration:** investigate whether a Python Telegram library plus a
+      supported always-on host gives better reliability or a more practical free tier.
+      Python alone does not solve availability: the chosen host still needs to keep the
+      polling process alive, or the implementation must use a webhook. Only migrate if
+      the hosting option and Telegram library provide a concrete advantage.
+
+- [ ] **Choose hosting based on a 24-hour reliability test** — messages must still
+                  be received after idle time, Claude responses must complete, and restarts or
+                  duplicate Telegram updates must not create confusing replies or duplicate log
+                  entries.
 
 ---
 

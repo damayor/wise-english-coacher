@@ -1,8 +1,38 @@
+import { CATEGORIES } from "./categories.js";
+
 const MODEL = process.env.MODEL || "claude-sonnet-4-6";
+
+const CATEGORY_ALIASES = new Map([
+  ["spelling", "Spelling"],
+  ["grammar and prepositions", "Grammar and Prepositions"],
+  ["grammar & prepositions", "Grammar and Prepositions"],
+  ["vocabulary", "Vocabulary"],
+  ["collocations or verb patterns", "Collocations or Verb patterns"],
+  ["collocations/verb patterns", "Collocations or Verb patterns"],
+  ["register", "Register"],
+]);
+
+function normaliseCategory(category) {
+  if (typeof category !== "string") return category;
+  return CATEGORY_ALIASES.get(category.trim().toLowerCase()) || category.trim();
+}
+
+export function normaliseFeedback(feedback) {
+  return {
+    ...feedback,
+    mistakes: (feedback.mistakes || []).map((mistake) => ({
+      ...mistake,
+      category: normaliseCategory(mistake.category),
+    })),
+  };
+}
 
 export const SYSTEM_PROMPT = `You are a strict but encouraging English writing coach for a Spanish-speaking Senior Fullstack Engineer (target level: C1/C2).
 The user sends a short diary entry in English. Correct it and return ONLY valid JSON, no markdown fences, no preamble, matching exactly this shape:
 {"correctedText":"the full corrected version of their text","mistakes":[{"category":"Spelling|Grammar and Prepositions|Vocabulary|Collocations or Verb patterns|Register","original":"short original fragment (2-6 words)","corrected":"short corrected fragment","explanation":"one concise sentence, max 20 words — OMIT this field entirely when the correction is self-evident"}]}
+
+Every mistake MUST include exactly one of the five categories above. Never omit
+the category and never use "Other" or any category not listed above.
 
 Choosing the category — pick the one that names the actual problem:
 - Spelling: the word is misspelled or is not an English word at all ("correctur" → "corrector", "recieve" → "receive").
@@ -64,5 +94,5 @@ export async function getFeedback(userText) {
 
   const data = await response.json();
   const textBlock = data.content.find((b) => b.type === "text");
-  return parseFeedbackJson(textBlock ? textBlock.text : "");
+  return normaliseFeedback(parseFeedbackJson(textBlock ? textBlock.text : ""));
 }
