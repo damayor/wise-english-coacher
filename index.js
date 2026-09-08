@@ -1,8 +1,8 @@
 import "dotenv/config";
 import TelegramBot from "node-telegram-bot-api";
 
-import { buildReply } from "./src/reply.js";
 import { appendToLog } from "./src/log.js";
+import { handleTelegramMessage } from "./src/handle-message.js";
 
 const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -29,44 +29,20 @@ const bot = new TelegramBot(TELEGRAM_TOKEN, { polling: true });
 
 // Timestamps make an unattended all-day run readable after the fact.
 const stamp = () => new Date().toTimeString().slice(0, 8);
+const logger = {
+  info: (...args) => console.log(`${stamp()} ${args[0]}`, ...args.slice(1)),
+  error: (...args) => console.error(`${stamp()} ${args[0]}`, ...args.slice(1)),
+};
 
-bot.on("message", async (msg) => {
-  const chatId = msg.chat.id;
-  const text = msg.text;
-
-  if (!text || text.startsWith("/")) {
-    if (text === "/start") {
-      bot.sendMessage(
-        chatId,
-        "Hi! Send me a short paragraph in English (your daily diary entry) and I'll correct it, category by category."
-      );
-    }
-    return;
-  }
-
-  try {
-    await bot.sendChatAction(chatId, "typing");
-    const feedback = await getFeedback(text);
-
-    await bot.sendMessage(chatId, buildReply(feedback), {
-      parse_mode: "MarkdownV2",
-    });
-
-    if (feedback.mistakes && feedback.mistakes.length > 0) {
-      await appendToLog(feedback.mistakes);
-    }
-    console.log(
-      `${stamp()} replied to ${chatId} — ${feedback.mistakes?.length ?? 0} mistake(s)`
-    );
-  } catch (err) {
-    // Log the message only — an error body from the API can echo request headers.
-    console.error(`${stamp()} failed to handle message:`, err.message);
-    await bot.sendMessage(
-      chatId,
-      "⚠️ Something went wrong getting your feedback. Try again in a moment."
-    );
-  }
-});
+bot.on("message", (msg) =>
+  handleTelegramMessage(msg, {
+    sendMessage: (chatId, text, options) => bot.sendMessage(chatId, text, options),
+    sendChatAction: (chatId, action) => bot.sendChatAction(chatId, action),
+    getFeedback,
+    saveMistakes: (mistakes) => appendToLog(mistakes),
+    logger,
+  })
+);
 
 // Polling errors don't crash the process but do stop updates arriving, so make
 // them visible: a silent bot for hours is worse than a noisy log.

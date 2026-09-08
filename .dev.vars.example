@@ -1,0 +1,6 @@
+TELEGRAM_BOT_TOKEN=your_botfather_token_here
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+TELEGRAM_WEBHOOK_SECRET=replace_with_a_long_random_secret
+
+# Optional. Defaults to claude-sonnet-4-6 in the Worker.
+# MODEL=claude-sonnet-4-6

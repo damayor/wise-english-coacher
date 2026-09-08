@@ -1,6 +1,9 @@
 import { CATEGORIES } from "./categories.js";
 
-const MODEL = process.env.MODEL || "claude-sonnet-4-6";
+const MODEL =
+  typeof process !== "undefined"
+    ? process.env.MODEL || "claude-sonnet-4-6"
+    : "claude-sonnet-4-6";
 
 const CATEGORY_ALIASES = new Map([
   ["spelling", "Spelling"],
@@ -68,8 +71,11 @@ export function parseFeedbackJson(rawText) {
 
 // Real provider: calls the Anthropic API. Signature matches the fake in
 // feedback.fake.js, so index.js can swap one for the other.
-export async function getFeedback(userText) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+export async function getFeedback(userText, options = {}) {
+  const apiKey =
+    options.apiKey ??
+    (typeof process !== "undefined" ? process.env.ANTHROPIC_API_KEY : undefined);
+  const model = options.model || MODEL;
 
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -79,7 +85,7 @@ export async function getFeedback(userText) {
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       max_tokens: 1000,
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: userText }],

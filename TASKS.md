@@ -152,47 +152,47 @@ Everything here runs from the repo with plain `node`.
 
 ## Goal: bot running with the laptop off, plus a daily quiz at noon
 
-The two remaining wants are **deploy** (so the PC can be off) and a **scheduled
-noon quiz** over the last 24h. They are one project, not two: the quiz needs a
-scheduler that only exists once deployed, and it needs a store that survives a
-serverless restart. Hence the order below — § 2 unblocks § 3, which unblocks § 4.
+The remaining larger feature is a scheduled noon quiz over the last 24h. The bot
+deployment path is now implemented, while the quiz still needs richer storage
+queries and a scheduler.
 
-Do **not** start § 3 before § 2 is done: writing the quiz against `error-log.json`
-means writing it twice.
+Do **not** write the quiz against `error-log.json`: production mistakes now go to
+D1, and the quiz must use the same durable store.
 
-### Hosting decision note (2026-09-06)
+### Hosting decision (settled 2026-09-08): Cloudflare Workers + webhook
 
-Finding a service that is genuinely free, keeps a Telegram bot available, and can
-reliably reach the Claude API is harder than it first appears. Free tiers often
-sleep, impose monthly limits, require a card, or do not provide a process that is
-always ready to receive messages. “Free” therefore needs to be verified against
-actual uptime, limits, cold starts, and API/network support before choosing the
-host.
+The host is **Cloudflare Workers with a webhook and D1**. Telegram delivers updates
+to the Worker, so there is no permanent process to keep alive and nothing to pay for
+while the bot is idle. This section is closed — do not reopen the comparison without
+a new reason.
 
-Open alternatives to evaluate:
+Why the alternatives were dropped:
 
-- **Cloudflare Workers + webhook:** still the most natural serverless option for
-      a bot that must run with the laptop off. Telegram sends updates to the Worker,
-      so there is no permanent process to keep alive. This requires replacing
-      `node-telegram-bot-api` with Telegram's HTTP API and using D1/KV for persistent
-      data. Webhook delivery must be tested carefully: the handler needs to acknowledge
-      quickly, process work asynchronously where supported, and handle Telegram retries
-      and duplicate updates. This matters especially given the existing concern that
-      asynchronous webhook handling with Telegram has not been reliable in practice.
-- **A small always-on host:** compare Fly.io, a low-cost VPS, and other providers
-      that can run the current Node polling process. Confirm whether the free allowance
-      is real and sustainable; Fly.io may still require billing details or incur cost
-      outside its allowance.
-- **Python migration:** investigate whether a Python Telegram library plus a
-      supported always-on host gives better reliability or a more practical free tier.
-      Python alone does not solve availability: the chosen host still needs to keep the
-      polling process alive, or the implementation must use a webhook. Only migrate if
-      the hosting option and Telegram library provide a concrete advantage.
+- **An always-on host (Fly.io) — removed from the repo.** Long polling needs a
+      process running 24/7, which on Fly means `auto_stop_machines = 'off'` and a
+      `shared-cpu-1x`/1GB machine at roughly $5.92/month for a bot that works seconds
+      per day. Fly's permanent free tier ended for organizations created after
+      2024-10-07; what remains is a 2-VM-hour / 7-day trial. The app was destroyed and
+      all Fly and Docker files (`fly.toml`, `Dockerfile`, `.dockerignore`, the
+      `fly-deploy.yml` workflow, `@flydotio/dockerfile`) were deleted.
+- **Python migration.** Rejected: it buys nothing here and pushes the bot off the
+      free path. Python on Workers runs on Pyodide with worse cold starts and a reduced
+      package ecosystem, and any other host reintroduces the always-on cost. The risky
+      logic is the MarkdownV2 range-bolding, which would have to be rewritten and
+      revalidated from scratch. If the spaced-repetition work later wants pandas or
+      notebooks, read D1 from a separate Python script — the bot need not share its
+      language.
 
-- [ ] **Choose hosting based on a 24-hour reliability test** — messages must still
-                  be received after idle time, Claude responses must complete, and restarts or
-                  duplicate Telegram updates must not create confusing replies or duplicate log
-                  entries.
+Cost ceiling on the chosen path: the Workers free plan has no overage billing. Past
+the limits (100k requests/day, 10ms CPU per invocation, D1 5M row reads and 100k row
+writes/day) requests are rejected and queries fail — no invoice appears, and no card
+is on file. Expected usage is a few dozen requests a day. The waiting time on the
+Claude API call is I/O, not CPU, so the 10ms CPU budget is not a concern.
+
+- [ ] **Validate the webhook path with a 24-hour reliability test** — messages must
+                  still be received after idle time, Claude responses must complete, and Telegram
+                  retries or duplicate updates must not create confusing replies or duplicate log
+                  entries. The `processed_updates` dedup table is what this test exercises.
 
 ---
 
@@ -213,14 +213,14 @@ data. This has to move first.
       directly and takes a storage object instead.
 - [ ] **Add an in-memory implementation** (`src/storage/memory.js`) so tests and the
       fake provider never touch the disk.
-- [ ] **Pick D1 over KV.** The quiz needs "every mistake since a timestamp,
+- [x] **Pick D1 over KV.** The quiz needs "every mistake since a timestamp,
       optionally by category" — that's a query, and KV only does key lookups.
       Doing it in KV means reading a whole blob and filtering in memory, which
       stops working once the log is a few months old.
-- [ ] **Write the D1 schema.** One table is enough:
+- [x] **Write the initial D1 schema.** `migrations/0001_initial.sql` creates the
       `mistakes(id, chat_id, category, original, corrected, explanation, created_at)`.
       Index on `(chat_id, created_at)` — that's the only access pattern.
-- [ ] **`src/storage/d1.js`** implementing the same interface against D1.
+- [x] **`src/storage/d1.js`** implements mistake writes and update deduplication.
 - [ ] **One-off migration script** to push the existing `error-log.json` into D1,
       so the history from local testing isn't lost.
 - [ ] **Test both implementations against the same test suite** — same assertions,
@@ -228,25 +228,22 @@ data. This has to move first.
 
 ## 3. Deploy: Cloudflare Workers — so the laptop can be off
 
-- [ ] **Verify `node-telegram-bot-api` does NOT run on Workers — do this first.**
-      It depends on Node built-ins and long polling; both are wrong for Workers.
-      Expect to replace it with plain `fetch` calls to `api.telegram.org`. This is
-      a transport rewrite, so confirm it before planning the rest of the work.
-- [ ] **Write `src/telegram.js`** — a tiny client over `fetch`: `sendMessage`,
-      `sendChatAction`, `answerCallbackQuery`, `setWebhook`. This is also what
-      lets the same handler code run locally and on Workers.
-- [ ] **Switch polling → webhook.** Workers can't long-poll: no process stays alive.
+- [x] **Verify `node-telegram-bot-api` does NOT run on Workers.** The Worker bundle
+      uses only platform `fetch` and does not import the polling library.
+- [x] **Write `src/telegram.js`** — a tiny client over `fetch` with `sendMessage`
+      and `sendChatAction`. Quiz callback methods can be added with the quiz feature.
+- [x] **Switch polling → webhook.** Workers can't long-poll: no process stays alive.
       The Worker's `fetch` handler receives Telegram's POST directly.
-- [ ] **Set a webhook secret** (`secret_token` on `setWebhook`, checked against the
+- [x] **Set a webhook secret** (`secret_token` on `setWebhook`, checked against the
       `X-Telegram-Bot-Api-Secret-Token` header on every request). Without it the
       endpoint is public and anyone can forge updates.
-- [ ] **`wrangler.toml`** — D1 binding, cron triggers, and `compatibility_date`.
-- [ ] **Secrets via `wrangler secret put`**, never in the repo: `TELEGRAM_BOT_TOKEN`,
+- [x] **`wrangler.toml`** — D1 binding and `compatibility_date` are configured.
+- [x] **Secrets via `wrangler secret put`**, never in the repo: `TELEGRAM_BOT_TOKEN`,
       `ANTHROPIC_API_KEY`, `TELEGRAM_WEBHOOK_SECRET`.
-- [ ] **Keep the local path working** — `pnpm start` with polling for development,
+- [x] **Keep the local path working** — `pnpm start` with polling for development,
       the Worker for production. Both should import the same `src/` handler so
       behaviour can't drift.
-- [ ] **Check the Anthropic call fits the free tier.** Workers bills CPU time, not
+- [x] **Check the Anthropic call fits the free tier.** Workers bills CPU time, not
       wall-clock, so waiting on the API is free — but confirm the request doesn't
       exceed the subrequest/duration limits.
 - [ ] **Deploy and verify** end to end: send a message, get feedback, confirm the

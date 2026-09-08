@@ -27,17 +27,18 @@ yarn here — a second lockfile would drift from the first.
 - **Local testing without the API:** `MOCK_API=true` swaps in `feedback.fake.js`
   (`pnpm dev:mock`), and `pnpm preview` renders replies from `fixtures/` straight to
   the terminal. Add a fixture whenever you touch reply formatting.
-- **Telegram transport:** `node-telegram-bot-api`, `polling: true` (dev mode). Production
-  will switch to a webhook once deployed (see Roadmap) — do not assume polling survives deploy.
+- **Telegram transport:** `node-telegram-bot-api`, `polling: true` for local development.
+  Production uses `worker.js`, a webhook, and the HTTP client in `src/telegram.js`; do not
+  assume polling survives a serverless deploy.
 - **Model calls:** raw `fetch` to `https://api.anthropic.com/v1/messages`, no SDK.
-  Model ID: `claude-sonnet-4-6`, defined once in the `MODEL` constant in `index.js` —
-  change it there, not inline in the request body. Note the ID carries no date suffix.
+  Model ID: `claude-sonnet-4-6`, defined once in `src/feedback.js` and overridable through
+  `MODEL`; do not inline another model ID in the request body. Note the ID carries no date suffix.
   System prompt forces strict JSON output
   (`correctedText` + `mistakes[]`), parsed manually — no `tools`/structured-output param used yet.
-- **Storage:** `error-log.json`, a flat local JSON file, append-only. This is a placeholder —
-  it will NOT survive a serverless deploy (ephemeral filesystem). When we move to Cloudflare
-  Workers, this needs to become KV or D1. Don't build features that assume this file persists
-  across restarts on a hosted platform.
+- **Storage:** local development uses `error-log.json`, a flat append-only JSON file. The
+  Cloudflare Worker uses D1 through `src/storage/d1.js`; `processed_updates` deduplicates
+  Telegram retries and `mistakes` stores the full error history. Do not build hosted features
+  that assume the local file persists.
 - **Formatting:** Telegram MarkdownV2. All dynamic text MUST go through `escapeMdV2()` before
   sending — MarkdownV2 throws a 400 error on unescaped reserved characters
   (`_*[]()~\`>#+-=|{}.!\`). Bolding uses **index ranges**, not inline markers:
@@ -47,14 +48,15 @@ yarn here — a second lockfile would drift from the first.
   Do not go back to a marker/sentinel character: the previous `§§...§§` scheme produced
   nested bold (`*a *b**`) whenever one corrected fragment was a substring of another,
   which Telegram rejects with an opaque 400. Overlaps are normal model output.
-- **Before shipping any change to the reply format, run `pnpm validate`** (must stay 9/9).
+- **Before shipping any change to the reply format, run `pnpm validate`** (must stay 10/10).
   It catches unescaped reserved chars, unbalanced and nested `*`. Add a fixture for
   whatever shape you just introduced.
 
 ## Error categories (fixed, used across prompt + log + UI)
 
-`Grammar and Prepositions` (G&P), `Vocabulary` (V), `Collocations or Verb patterns`
-(C&VP), `Register` (R). The reply shows the abbreviations to keep headers compact.
+`Spelling` (S), `Grammar and Prepositions` (G&P), `Vocabulary` (V),
+`Collocations or Verb patterns` (C&VP), `Register` (R). The reply shows the
+abbreviations to keep headers compact.
 
 Don't add/rename categories without updating the system prompt in `src/feedback.js`
 AND both `CATEGORIES` and `CATEGORY_ABBREVIATIONS` in `src/categories.js` — they must
@@ -74,13 +76,13 @@ stay in sync or the grouping in the reply breaks.
 - Never log or print the raw API key or bot token, even in error messages.
 - `error-log.json` is also gitignored — it may contain personal writing samples.
 
-## Roadmap (not built yet — ask before assuming any of this exists)
+## Roadmap (production verification and future features)
 
 1. Daily mini-test: 1-2 multiple-choice questions generated from that day's `error-log.json` entries.
 2. Weekly mini-test: broader review across the week's log.
-3. Deploy target: Cloudflare Workers (webhook instead of polling, KV or D1 instead of
-   the local JSON file, Cron Triggers for the daily/weekly tests). Chosen over Netlify/Vercel
-   because CPU-time-only billing on the free tier doesn't penalize waiting on the Claude API call.
+3. The Cloudflare Worker webhook and D1 path are implemented. Remaining work is production
+  verification: create the remote D1 database, set secrets, configure the Telegram webhook,
+  and test retries and availability. Cron Triggers remain for the daily/weekly tests.
 
 ## Conventions
 

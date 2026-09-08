@@ -1,0 +1,12 @@
+name = "eng-feedback-bot"
+main = "worker.js"
+compatibility_date = "2026-09-06"
+
+[vars]
+MODEL = "claude-sonnet-4-6"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "eng-feedback-bot"
+database_id = "b7faffb3-9a05-4170-8cf5-466ad4a531e2"
+migrations_dir = "migrations"

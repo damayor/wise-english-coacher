@@ -10,13 +10,18 @@
     "preview": "node scripts/preview.js",
     "validate": "node scripts/validate-md.js",
     "render": "node scripts/render.js",
-    "repl": "node scripts/repl.js"
+    "repl": "node scripts/repl.js",
+    "worker:dev": "npx wrangler dev",
+    "worker:deploy": "npx wrangler deploy",
+    "d1:migrate:local": "npx wrangler d1 migrations apply eng-feedback-bot --local",
+    "d1:migrate:remote": "npx wrangler d1 migrations apply eng-feedback-bot --remote",
+    "webhook:set": "node scripts/set-webhook.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
     "node-telegram-bot-api": "^0.66.0"
   },
   "devDependencies": {
-    "@flydotio/dockerfile": "^0.7.10"
+    "wrangler": "^4.129.0"
   }
 }
