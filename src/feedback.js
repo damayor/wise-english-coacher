@@ -15,8 +15,16 @@ const CATEGORY_ALIASES = new Map([
   ["register", "Register"],
 ]);
 
+// The system prompt requires every mistake to carry one of the five fixed
+// categories, but the model occasionally drops the field anyway (seen in
+// production on 2026-09-14: several mistakes logged with category ""). Falling
+// through silently means those rows are unrecoverable once logged, so an
+// unrecognised value is mapped to a visible placeholder instead of "" or
+// undefined — it still breaks grouping, but loudly, so it gets noticed.
+const UNKNOWN_CATEGORY = "Uncategorized";
+
 function normaliseCategory(category) {
-  if (typeof category !== "string") return category;
+  if (typeof category !== "string" || !category.trim()) return UNKNOWN_CATEGORY;
   return CATEGORY_ALIASES.get(category.trim().toLowerCase()) || category.trim();
 }
 

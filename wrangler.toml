@@ -2,8 +2,16 @@ name = "eng-feedback-bot"
 main = "worker.js"
 compatibility_date = "2026-09-06"
 
+[triggers]
+# Tue/Fri 18:00 Europe/Berlin. Cloudflare Cron is UTC and does not shift for
+# DST (see TASKS.md § 4): 16:00 UTC = 18:00 CEST (summer, currently in effect).
+# Once CET resumes (~late Oct) this drifts to 19:00 local — bump the hour
+# below to 17 for winter, or back to 16 when CEST resumes.
+crons = ["0 16 * * 2,5"]
+
 [vars]
 MODEL = "claude-sonnet-4-6"
+QUIZ_QUESTION_COUNT = "5"   # 5-10; how many questions scheduled quizzes generate
 
 [[d1_databases]]
 binding = "DB"

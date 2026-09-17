@@ -249,37 +249,43 @@ data. This has to move first.
 - [ ] **Deploy and verify** end to end: send a message, get feedback, confirm the
       mistake landed in D1.
 
-## 4. Daily quiz at noon (needs § 2 and § 3)
+## 4. Weekly quiz via Telegram (Tue/Fri, cron-driven) — first slice DONE
 
-A scheduled multiple-choice quiz over the mistakes from the last 24 hours.
+A scheduled quiz over the mistakes from the last 7 days, answered by replying
+A/B/C as a plain text message.
 
-- [ ] **Cron Trigger at noon** in `wrangler.toml`. **Cron runs in UTC** — pick the
-      UTC hour matching noon in your timezone, and remember it shifts with DST.
-      Decide whether to accept the shift or store an explicit timezone.
-- [ ] **`scheduled()` handler** in the Worker, separate from `fetch()`.
-- [ ] **Query the last 24h**: `getMistakesSince(now - 24h)`. Deduplicate — the same
-      mistake repeated three times is one question, not three.
-- [ ] **Generate the questions.** One Claude call, given the mistakes, returning
-      strict JSON: `{questions:[{prompt, options[4], correctIndex, explanation}]}`.
-      Reuse the parsing approach from `src/feedback.js`.
-      2–3 questions is the right size for a daily prompt; more feels like homework.
-- [ ] **Ask the user's own mistake back**, not a generic grammar question — the
-      original sentence with a blank, and the distractors drawn from plausible
-      wrong forms (ideally their own past errors in that category).
-- [ ] **Send with an inline keyboard** (`reply_markup.inline_keyboard`), one button
-      per option, `callback_data` carrying the question id and chosen index.
-- [ ] **Handle the callback** in the `fetch()` handler: Telegram POSTs a
-      `callback_query`. Answer with `answerCallbackQuery` (otherwise the button
-      spins), then edit the message to show right/wrong plus the explanation.
-- [ ] **Store the quiz and the answer** — a `quizzes` table. Without recording what
-      was asked and whether it was right, there's no spaced repetition, just a
-      daily quiz that forgets.
-- [ ] **Empty-day case**: nothing logged in 24h → either stay silent or send a short
-      nudge. Decide which; a bot that messages you daily with "no data" gets muted.
-- [ ] **Local test without waiting for noon** — a `/quiz` command that runs the same
-      code path on demand, plus `wrangler dev --test-scheduled` to fire the cron.
+- [x] **Cron Trigger Tue/Fri 18:00 Europe/Berlin** in `wrangler.toml` (`0 16 * * 2,5`,
+      UTC). Cron runs in UTC and does not shift for DST — the hour needs a manual
+      bump (16 ↔ 17) twice a year; see the comment above `[triggers]`.
+- [x] **`scheduled()` handler** in `worker.js`, separate from `fetch()`.
+- [x] **Query the last 7 days**: `storage.getMistakesSince(now - 7d, {chatId})` in
+      `src/storage/d1.js`.
+- [x] **Generate the questions.** `src/quiz.js` — `generateQuiz(mistakes, {apiKey,
+      model, questionCount})`, same raw-fetch/JSON-parse approach as
+      `src/feedback.js`. Question count is configurable via `QUIZ_QUESTION_COUNT`
+      (`wrangler.toml` `[vars]`, `.env`/`.dev.vars` locally), clamped to 5-10.
+- [x] **Send as plain text, answered by typing A/B/C** — `formatQuestion()` in
+      `src/quiz.js` renders one question at a time; `src/handle-quiz-answer.js`
+      grades the reply against the active quiz in D1 and advances to the next
+      question or a final score line.
+- [x] **Store the quiz and each answer** — the `quizzes` table
+      (`migrations/0002_quizzes.sql`): one active quiz per chat, `current_index`
+      and `correct_count` track progress, `status` flips to `done` at the end.
+- [x] **Empty-window case**: no mistakes in 7 days → `scheduled()` returns
+      silently, no message sent.
+- [x] **Fixed recipient**: `QUIZ_CHAT_ID` (Cloudflare secret) — single-user bot,
+      no need to enumerate chat_ids yet.
+- [ ] **Switch to an inline keyboard** (`reply_markup.inline_keyboard`, one button
+      per option, `callback_data` with the question id) instead of typed A/B/C —
+      real usability improvement, deferred for now (2026-09-15) in favor of
+      shipping the plain-text flow first.
+- [ ] **Local test without waiting for Tue/Fri** — a manual trigger command, plus
+      `wrangler dev --test-scheduled` to fire the cron on demand.
 - [ ] **Fixture + offline test** for the generator: a canned set of mistakes in,
       questions out, no API call.
+- [ ] **Daily variant / noon schedule** — this slice covers only the twice-weekly
+      cadence; a daily quiz over 24h would reuse the same pieces with a shorter
+      window and its own cron entry.
 
 ## 5. Weekly review (after the daily quiz works)
 

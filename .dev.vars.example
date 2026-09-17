@@ -2,5 +2,13 @@ TELEGRAM_BOT_TOKEN=your_botfather_token_here
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
 TELEGRAM_WEBHOOK_SECRET=replace_with_a_long_random_secret
 
+# Chat_id the scheduled Tue/Fri quiz is sent to. Get yours by messaging the
+# bot once and checking `msg.chat.id` in a log, or via getUpdates.
+QUIZ_CHAT_ID=your_telegram_chat_id_here
+
 # Optional. Defaults to claude-sonnet-4-6 in the Worker.
 # MODEL=claude-sonnet-4-6
+
+# Optional. How many questions the scheduled quiz generates (5-10). Defaults
+# to 5 when unset. Also settable in wrangler.toml [vars] for production.
+# QUIZ_QUESTION_COUNT=5

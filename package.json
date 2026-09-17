@@ -15,7 +15,14 @@
     "worker:deploy": "npx wrangler deploy",
     "d1:migrate:local": "npx wrangler d1 migrations apply eng-feedback-bot --local",
     "d1:migrate:remote": "npx wrangler d1 migrations apply eng-feedback-bot --remote",
-    "webhook:set": "node scripts/set-webhook.js"
+    "webhook:set": "node scripts/set-webhook.js",
+    "d1:sql": "npx wrangler d1 execute eng-feedback-bot --remote --command",
+    "mistakes": "node scripts/mistakes.js",
+    "mistakes:today": "node scripts/mistakes.js today",
+    "mistakes:week": "node scripts/mistakes.js week",
+    "mistakes:stats": "node scripts/mistakes.js stats",
+    "quiz:today": "node scripts/quiz.js today",
+    "quiz:week": "node scripts/quiz.js week"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

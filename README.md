@@ -36,6 +36,8 @@ for local development. Open your bot in Telegram, send `/start`, then send a par
 | `MOCK_API` | no | — | `true` swaps in the canned feedback provider |
 | `TELEGRAM_WEBHOOK_SECRET` | webhook only | — | Shared secret Telegram echoes back to the Worker |
 | `WEBHOOK_URL` | webhook only | — | Deployed Worker URL, read by `pnpm webhook:set` |
+| `QUIZ_CHAT_ID` | quiz only | — | Fixed chat_id the scheduled Tue/Fri quiz is sent to |
+| `QUIZ_QUESTION_COUNT` | no | `5` | Questions per scheduled quiz (5–10, clamped) |
 
 Locally these come from `.env`. In production the first three live as Cloudflare
 secrets and `MODEL` as a plain var in `wrangler.toml`; `WEBHOOK_URL` is only ever
@@ -117,6 +119,7 @@ second environment.
   npx wrangler secret put TELEGRAM_BOT_TOKEN
   npx wrangler secret put ANTHROPIC_API_KEY
   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+  npx wrangler secret put QUIZ_CHAT_ID
   ```
 
   Before the first deploy the Worker does not exist yet, so wrangler asks
@@ -191,19 +194,42 @@ npx wrangler secret list               # secret names (values are write-only)
 npx wrangler d1 list                   # databases and their IDs
 ```
 
-**Query the production data** — `mistakes` holds the full error history and
-`processed_updates` is the dedup guard against Telegram retries:
+### Reviewing your own mistakes
+
+The corrections the bot sent you live in the `mistakes` table in D1.
+`scripts/mistakes.js` reads production and prints them grouped by day:
 
 ```bash
-npx wrangler d1 execute eng-feedback-bot --remote \
-  --command "SELECT COUNT(*) FROM mistakes;"
-
-npx wrangler d1 execute eng-feedback-bot --remote \
-  --command "SELECT category, COUNT(*) c FROM mistakes GROUP BY category ORDER BY c DESC;"
+pnpm mistakes           # the last 30, newest first
+pnpm mistakes:today     # only today
+pnpm mistakes:week      # the last 7 days
+pnpm mistakes:stats     # count per category, with bars — where you actually struggle
 ```
 
-Omit `--remote` and the query runs against the local simulated D1 instead, which
-is a common source of "my rows disappeared".
+For anything else, raw SQL against production:
+
+```bash
+pnpm d1:sql "SELECT COUNT(*) FROM mistakes;"
+pnpm d1:sql "SELECT * FROM mistakes WHERE category = 'Vocabulary' ORDER BY id DESC LIMIT 10;"
+```
+
+That script passes `--remote`. Running `wrangler d1 execute` by hand without it
+queries the local simulated D1 instead — a common source of "my rows disappeared".
+
+**What is not stored:** one row per mistake (`category`, `original`, `corrected`,
+`explanation`, `chat_id`, `created_at`) — not your original diary entry and not the
+full corrected text. Reading back a whole past entry would need a new `entries`
+table and a migration.
+
+`processed_updates` is not history; it is the dedup guard that stops Telegram
+retries producing duplicate replies.
+
+**The weekly quiz.** A Cron Trigger fires Tue/Fri (`wrangler.toml` `[triggers]`)
+and sends a question generated from the last 7 days of `mistakes` to
+`QUIZ_CHAT_ID`. Reply `A`, `B` or `C` as a normal message to grade it and get
+the next question; `quizzes` (`migrations/0002_quizzes.sql`) tracks the
+in-progress state. `scripts/quiz.js` runs the same generation manually from
+the terminal (`pnpm quiz:week`, `--count N`, `--dry-run` to skip the API call).
 
 **Check the Telegram side** — Telegram reports webhook delivery failures that
 never reach Cloudflare at all (bad URL, TLS problems, the Worker returning 5xx):
@@ -231,21 +257,25 @@ the Worker through a temporary HTTPS tunnel for webhook testing.
 
 ```
 index.js              local entry point: polling bot wiring, env checks
-worker.js             production entry point: webhook auth, dedup, ctx.waitUntil
-wrangler.toml         Worker name, D1 binding, MODEL var
-migrations/           D1 schema (mistakes, processed_updates)
+worker.js             production entry point: webhook auth, dedup, ctx.waitUntil, scheduled()
+wrangler.toml         Worker name, D1 binding, MODEL/QUIZ_QUESTION_COUNT vars, cron trigger
+migrations/           D1 schema (mistakes, processed_updates, quizzes)
 src/
-  handle-message.js   the transport-agnostic message handler
+  handle-message.js       the transport-agnostic diary-entry message handler
+  handle-quiz-answer.js   grades a plain-text A/B/C reply against the active quiz
   feedback.js         the Anthropic call + system prompt + JSON parsing
   feedback.fake.js    canned replacement for it — no network
+  quiz.js             the quiz Anthropic call + question/grade formatting
   telegram.js         plain fetch Telegram client used by the Worker
-  storage/d1.js       D1 storage: claimUpdate, releaseUpdate, saveMistakes
+  storage/d1.js       D1 storage: mistakes, processed_updates, quizzes
   reply.js            buildReply(feedback) → the MarkdownV2 string
   format.js           MarkdownV2 escaping and bold markers
   log.js              appendToLog(mistakes) — local file log only
   categories.js       the five fixed categories
 scripts/preview.js    render replies in the terminal
 scripts/set-webhook.js  point Telegram at the deployed Worker
+scripts/mistakes.js   read your mistake history back out of production D1
+scripts/quiz.js       generate a quiz from D1 mistakes, from the terminal
 fixtures/             one JSON file per interesting feedback shape
 ```
 
