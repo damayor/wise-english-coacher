@@ -1,0 +1,80 @@
+German Feedback Agent — mini-project TASKS
+===========================================
+
+Context for Claude (any surface: claude.ai, desktop app, or Claude Code):
+
+This is a sibling mini-project to the English Telegram feedback bot in this
+same repo. It does NOT reuse the bot's runtime — no Telegram, no Worker, no
+index.js/worker.js changes. It is a standalone Cloudflare D1 database plus a
+custom Claude agent (via the Cloudflare MCP connector) that logs German
+writing mistakes David reports in a normal Claude chat, and lets him query
+them back later (by category, by date, for quiz generation).
+
+Reference for schema conventions and category-grouping logic: the English
+bot's `migrations/0001_initial.sql` and `src/categories.js` in this repo —
+same shape, different language and category set. Do not modify those files;
+this is a new, separate database.
+
+Fixed category list (German) — do not invent others, do not translate them,
+use exactly these strings as the `category` column value:
+  - Grammatik & Zeichensetzung
+  - Präpositionen und Verbvalenz
+  - Vokabeln
+  - Kollokationen & Satzbau
+  - Orthographie
+
+---
+
+Task 1 — Create the D1 database [DONE]
+--------------------------------
+- Created via `wrangler d1 create de-berichtigung-db` (region EEUR).
+- database_name: de-berichtigung-db
+- database_id:   1a99e1de-190e-49bb-9f91-06e2640a0ee7
+  (needed for the MCP connector and for any future wrangler.toml binding
+  if this ever gets a Worker of its own)
+
+Task 2 — Schema migration [DONE]
+--------------------------
+- Added `de-feedback-agent/migrations/0001_initial.sql`.
+- Table `mistakes_de` (id, chat_id, category, original, corrected,
+  explanation, created_at) + index on (chat_id, created_at).
+- Applied with `wrangler d1 execute de-berichtigung-db --remote --file=...`.
+  Confirmed via sqlite_master query: mistakes_de exists on remote DB.
+
+Task 3 — Connect the Cloudflare D1 MCP connector [DONE]
+--------------------------------------------------
+- Connected in the Claude app, authenticated to the Cloudflare account that
+  owns `de-berichtigung-db`.
+
+Task 4 — Draft the custom agent / project instructions [DONE]
+---------------------------------------------------------
+- Written to `de-feedback-agent/project-instructions.md`.
+- Single Project, two modes (correct+log, review), database_id/name fixed
+  inline, fixed 5-category list, chat_id='david'.
+- Next: paste that file's content into a new Claude Project's custom
+  instructions in the app.
+
+Task 5 — Manual smoke test [DONE]
+-----------------------------
+- Fed the agent real German diary text across two sessions; 16 rows landed
+  in `mistakes_de`, verified directly via
+  `wrangler d1 execute de-berichtigung-db --remote --command="SELECT ..."`.
+- Category strings match exactly, grouped review query works (Mode 2).
+- Iterated the prompt twice after seeing real output:
+  - explanation length/language now varies by category (German tags for
+    Grammatik & Zeichensetzung / Präpositionen und Verbvalenz, empty for
+    Orthographie, Spanish-only-when-useful for Vokabeln / Kollokationen).
+  - corrected fragments now come back wrapped in **bold** in the chat reply.
+- Rows 1-7 predate these prompt tweaks and still show the old (longer,
+  Spanish) explanation style — expected, not a bug; no need to backfill.
+
+Mini-project status: fully working end to end (log + review), no code
+changes to the English bot were needed. Usable from any Claude surface
+(claude.ai, desktop app) with the "German Feedback" Project — not limited
+to Claude Code.
+
+Not in scope for this mini-project (future, maybe):
+- Telegram bot / Worker / webhook for German — this is chat-only for now.
+- Quiz generation from `mistakes_de` — revisit once the English bot's own
+  quiz feature (src/quiz.js, migrations/0002_quizzes.sql) is verified in
+  production, then decide whether to port the pattern here.
