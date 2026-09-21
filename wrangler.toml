@@ -7,14 +7,25 @@ compatibility_date = "2026-09-06"
 # DST (see TASKS.md § 4): 16:00 UTC = 18:00 CEST (summer, currently in effect).
 # Once CET resumes (~late Oct) this drifts to 19:00 local — bump the hour
 # below to 17 for winter, or back to 16 when CEST resumes.
-crons = ["0 16 * * 2,5"]
+# Daily 20:00 Europe/Berlin — the German reminder. Same DST caveat as above:
+# 18:00 UTC = 20:00 CEST (summer). Bump to 19 when CET resumes (~late Oct).
+crons = ["0 16 * * 2,5", "0 18 * * *"]
 
 [vars]
 MODEL = "claude-sonnet-4-6"
 QUIZ_QUESTION_COUNT = "5"   # 5-10; how many questions scheduled quizzes generate
+DE_REMINDER_COUNT = "5"     # 1-8; how many mistakes the daily German reminder shows
+DE_CHAT_ID = "david"        # the chat_id the /deu skill writes into mistakes_de
 
 [[d1_databases]]
 binding = "DB"
 database_name = "eng-feedback-bot"
 database_id = "b7faffb3-9a05-4170-8cf5-466ad4a531e2"
 migrations_dir = "migrations"
+
+# The German database, written by the /deu skill and only read from here.
+# No migrations_dir: this Worker must never migrate a schema it does not own.
+[[d1_databases]]
+binding = "DB_DE"
+database_name = "de-berichtigung-db"
+database_id = "1a99e1de-190e-49bb-9f91-06e2640a0ee7"

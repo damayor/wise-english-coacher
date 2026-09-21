@@ -39,6 +39,23 @@ yarn here — a second lockfile would drift from the first.
   Cloudflare Worker uses D1 through `src/storage/d1.js`; `processed_updates` deduplicates
   Telegram retries and `mistakes` stores the full error history. Do not build hosted features
   that assume the local file persists.
+- **Two databases, one Worker.** `DB` is the English base (`eng-feedback-bot`); `DB_DE` is the
+  German one (`de-berichtigung-db`, table `mistakes_de`), written **only** by the `/deu` skill
+  and read here for the daily reminder. The Worker never writes to `DB_DE`, and `wrangler.toml`
+  gives it no `migrations_dir` — this repo does not own that schema.
+- **Scheduled jobs:** `scheduled()` receives every cron on the Worker, so it dispatches on
+  `event.cron` — `0 16 * * 2,5` runs the English quiz, `0 18 * * *` the German reminder
+  (`deu-berichter/src/reminder-de.js`). An unrecognised cron falls back to the quiz.
+  Cloudflare crons are UTC and do not shift for DST; both hours need bumping when CET resumes.
+- **Everything German lives in `deu-berichter/`** — the D1 migration, the Claude Project
+  instructions, and the reminder's module and preview script. The one exception is the
+  dispatch in `worker.js`, which must stay at the root because Cloudflare deploys from there.
+  It is the only place the two languages touch: `deu-berichter/` imports `src/telegram.js`,
+  but nothing under `src/` may import from `deu-berichter/`.
+- **The German reminder uses its own Telegram bot** (`TELEGRAM_BOT_TOKEN_DE` +
+  `DE_TELEGRAM_CHAT_ID`) so that replying to it in German never reaches the English
+  correction flow, which would file the mistake in the wrong database. Both fall back to the
+  English bot's credentials, which delivers to the wrong chat rather than not at all.
 - **Formatting:** Telegram MarkdownV2. All dynamic text MUST go through `escapeMdV2()` before
   sending — MarkdownV2 throws a 400 error on unescaped reserved characters
   (`_*[]()~\`>#+-=|{}.!\`). Bolding uses **index ranges**, not inline markers:

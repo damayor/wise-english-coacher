@@ -11,6 +11,7 @@
     "validate": "node scripts/validate-md.js",
     "render": "node scripts/render.js",
     "repl": "node scripts/repl.js",
+    "reminder:de": "node deu-berichter/scripts/reminder-de.js",
     "worker:dev": "npx wrangler dev",
     "worker:deploy": "npx wrangler deploy",
     "d1:migrate:local": "npx wrangler d1 migrations apply eng-feedback-bot --local",
