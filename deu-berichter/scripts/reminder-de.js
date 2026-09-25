@@ -12,23 +12,19 @@ import {
 
 // Terminal preview of the daily German reminder the Worker's cron sends at
 // 20:00 Europe/Berlin. Reads the real D1 through wrangler, exactly like
-// scripts/quiz.js does for the English quiz. Read-only: never writes to
-// mistakes_de — that is the /deu skill's job.
+// scripts/quiz.js does for the English quiz. It mirrors the Worker's carousel:
+// only mistakes unsent in the current cycle are candidates. It never writes to
+// mistakes_de — that is the /deu skill's job — and only writes to
+// reminders_sent when --send actually delivered a message.
 
 const CANDIDATE_LIMIT = 200;
 
-function fetchMistakes(chatId) {
-  const sql = `SELECT category, original, corrected, explanation, created_at
-               FROM mistakes_de WHERE chat_id = '${chatId}'
-               ORDER BY created_at DESC LIMIT ${CANDIDATE_LIMIT}`
-    .replace(/\s+/g, " ")
-    .trim();
-
+function d1(sql) {
   const output = execFileSync(
     "npx",
     [
       "wrangler", "d1", "execute", "de-berichtigung-db",
-      "--remote", "--json", "--command", sql,
+      "--remote", "--json", "--command", sql.replace(/\s+/g, " ").trim(),
     ],
     { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }
   );
@@ -36,6 +32,45 @@ function fetchMistakes(chatId) {
   const start = output.indexOf("[");
   if (start === -1) throw new Error("No JSON found in the wrangler output");
   return JSON.parse(output.slice(start))[0]?.results ?? [];
+}
+
+// Same two-step as the Worker's getCandidates: unsent rows for this cycle, and
+// if there are none, the whole set under a new cycle number.
+function fetchCandidates(chatId) {
+  const cycleRow = d1(
+    `SELECT MAX(cycle) AS cycle FROM reminders_sent WHERE chat_id = '${chatId}'`
+  );
+  const cycle = cycleRow[0]?.cycle || 1;
+
+  const unsent = d1(
+    `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.created_at
+       FROM mistakes_de m
+      WHERE m.chat_id = '${chatId}'
+        AND m.id NOT IN (
+          SELECT mistake_id FROM reminders_sent
+           WHERE chat_id = '${chatId}' AND cycle = ${cycle}
+        )
+      ORDER BY m.created_at DESC LIMIT ${CANDIDATE_LIMIT}`
+  );
+
+  if (unsent.length > 0) return { mistakes: unsent, cycle, cycleComplete: false };
+
+  const all = d1(
+    `SELECT id, category, original, corrected, explanation, created_at
+       FROM mistakes_de WHERE chat_id = '${chatId}'
+      ORDER BY created_at DESC LIMIT ${CANDIDATE_LIMIT}`
+  );
+  return { mistakes: all, cycle: cycle + 1, cycleComplete: true };
+}
+
+function markSent(reminders, chatId, cycle) {
+  const sentAt = new Date().toISOString();
+  const values = reminders
+    .map((r) => `(${Number(r.id)}, '${chatId}', ${cycle}, '${sentAt}')`)
+    .join(", ");
+  d1(
+    `INSERT INTO reminders_sent (mistake_id, chat_id, cycle, sent_at) VALUES ${values}`
+  );
 }
 
 const args = process.argv.slice(2);
@@ -49,10 +84,13 @@ const reminderCount = clampReminderCount(
   countFlagIndex !== -1 ? args[countFlagIndex + 1] : process.env.DE_REMINDER_COUNT
 );
 
-const mistakes = fetchMistakes(chatId);
+const { mistakes, cycle, cycleComplete } = fetchCandidates(chatId);
 if (!mistakes.length) {
   console.log(`\nNo German mistakes recorded for "${chatId}" — nothing to remind.\n`);
   process.exit(0);
+}
+if (cycleComplete) {
+  console.log(`\nEvery mistake has been reviewed. Starting cycle ${cycle}.`);
 }
 
 // --dry-run makes no Anthropic call: it dumps the candidate rows so a chat
@@ -64,7 +102,7 @@ if (dryRun) {
 }
 
 console.log(
-  `\nRanking ${mistakes.length} mistakes, picking the ${reminderCount} most severe...\n`
+  `\nCycle ${cycle}: ranking ${mistakes.length} unseen mistakes, picking the ${reminderCount} most severe...\n`
 );
 const reminders = await selectSevereMistakes(mistakes, { reminderCount });
 if (!reminders.length) {
@@ -72,7 +110,7 @@ if (!reminders.length) {
   process.exit(0);
 }
 
-const message = formatReminder(reminders);
+const message = formatReminder(reminders, { cycle });
 console.log("--- Telegram message ---\n");
 console.log(message);
 console.log();
@@ -89,5 +127,11 @@ if (send) {
 
   const { createTelegramClient } = await import("../../src/telegram.js");
   await createTelegramClient(token).sendMessage(telegramChatId, message);
-  console.log("Sent to Telegram.\n");
+
+  // Only after the send succeeded, so a Telegram failure leaves these mistakes
+  // eligible tomorrow instead of retiring them unseen.
+  markSent(reminders, chatId, cycle);
+  console.log(`Sent to Telegram and recorded in cycle ${cycle}.\n`);
+} else {
+  console.log("(preview only — nothing recorded; use --send to deliver)\n");
 }

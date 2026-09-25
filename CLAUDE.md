@@ -47,11 +47,18 @@ yarn here — a second lockfile would drift from the first.
   `event.cron` — `0 16 * * 2,5` runs the English quiz, `0 18 * * *` the German reminder
   (`deu-berichter/src/reminder-de.js`). An unrecognised cron falls back to the quiz.
   Cloudflare crons are UTC and do not shift for DST; both hours need bumping when CET resumes.
-- **Everything German lives in `deu-berichter/`** — the D1 migration, the Claude Project
+- **Everything German lives in `deu-berichter/`** — the D1 migrations, the Claude Project
   instructions, and the reminder's module and preview script. The one exception is the
   dispatch in `worker.js`, which must stay at the root because Cloudflare deploys from there.
   It is the only place the two languages touch: `deu-berichter/` imports `src/telegram.js`,
   but nothing under `src/` may import from `deu-berichter/`.
+- **The German reminder is a carousel, not a top-5.** `reminders_sent` records every mistake
+  delivered; each run only ranks what is unsent in the current cycle, so nothing repeats until
+  everything has been shown once. An exhausted cycle rolls over to the next, with the whole set
+  eligible again. Two invariants: the model must return each mistake's `id` (validated against
+  the rows actually offered, so a hallucinated id cannot retire a mistake David never saw), and
+  `markSent` runs **only after** Telegram accepted the message — a failed send must leave those
+  mistakes eligible tomorrow rather than burning them.
 - **The German reminder uses its own Telegram bot** (`TELEGRAM_BOT_TOKEN_DE` +
   `DE_TELEGRAM_CHAT_ID`) so that replying to it in German never reaches the English
   correction flow, which would file the mistake in the wrong database. Both fall back to the

@@ -1,7 +1,12 @@
 // Daily German reminder: picks the mistakes that most signal a sub-B2 level and
 // sends them as a short Telegram message. Mirrors src/quiz.js — raw fetch, no
-// SDK, JSON-only system prompt — but reads the German D1 (`mistakes_de`), not
-// the English one, and never writes.
+// SDK, JSON-only system prompt — but reads the German D1 (`mistakes_de`).
+//
+// It works as a carousel: `reminders_sent` records every mistake delivered, and
+// each run only considers what has not been sent in the current cycle. Nothing
+// repeats until everything else has been shown once. When the pool empties the
+// cycle increments and all mistakes become eligible again, severest first — so
+// a bad error does come back, but never before the rest have had their turn.
 
 const MODEL =
   typeof process !== "undefined"
@@ -25,7 +30,7 @@ export function clampReminderCount(count) {
 function buildSystemPrompt(reminderCount) {
   return `Du bewertest die Fehler eines spanischsprachigen Deutschlerners (David) nach ihrer Schwere.
 
-You receive a JSON array of his past German mistakes: {category, original (wrong fragment), corrected (right fragment), explanation, created_at}.
+You receive a JSON array of his past German mistakes: {id, category, original (wrong fragment), corrected (right fragment), explanation, created_at}.
 
 Select the ${reminderCount} mistakes that would MOST mark him as B1 or below to a native ear, and drop the rest.
 
@@ -36,10 +41,12 @@ Rank by how much an error betrays a low level, not by how often it appears:
 Prefer a recurring error over a one-off when severity ties, and cover different problems rather than five variations of one.
 
 Return ONLY valid JSON, no markdown fences, no preamble, matching exactly this shape:
-{"reminders":[{"category":"the category exactly as given in the input","wrong":"the wrong fragment","right":"the corrected fragment","why":"one short sentence in SPANISH saying which rule was broken and why it sounds B1","rule":"the rule as a compact German tag, e.g. 'warten AUF + Akkusativ' or 'Nebensatz: Verb am Ende'"}]}
+{"reminders":[{"id":the id of the input row, copied exactly as a number,"category":"the category exactly as given in the input","wrong":"the wrong fragment","right":"the corrected fragment","why":"one short sentence in SPANISH saying which rule was broken and why it sounds B1","rule":"the rule as a compact German tag, e.g. 'warten AUF + Akkusativ' or 'Nebensatz: Verb am Ende'"}]}
 
 Rules:
 - Never invent a mistake that is not in the input.
+- "id" must be copied verbatim from the input row you picked. It is how the sent mistake is recorded, so a wrong or missing id breaks the review cycle.
+- Never return the same input id twice in one response.
 - "why" is always in Spanish, max ~20 words, concrete — name the rule, do not moralise.
 - "rule" is always German, a tag not a sentence, max ~6 words.
 - Return at most ${reminderCount} reminders, fewer if the input genuinely has fewer severe ones.`;
@@ -89,14 +96,37 @@ export async function selectSevereMistakes(mistakes, options = {}) {
     .trim();
 
   const parsed = JSON.parse(clean);
-  return (parsed.reminders || []).slice(0, reminderCount);
+
+  // Only keep reminders whose id maps back to a row that was actually offered.
+  // A hallucinated or duplicated id would otherwise be written to
+  // reminders_sent, silently retiring a mistake David never saw — or, worse,
+  // violating the foreign key and failing the whole send.
+  const offered = new Map(mistakes.map((m) => [Number(m.id), m]));
+  const seen = new Set();
+  const valid = [];
+
+  for (const reminder of parsed.reminders || []) {
+    const id = Number(reminder.id);
+    if (!offered.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    valid.push({ ...reminder, id });
+    if (valid.length === reminderCount) break;
+  }
+
+  return valid;
 }
 
 // Plain text, no MarkdownV2: this message is built from model output and past
 // diary text, so escaping every reserved character would be one more way to
 // earn an opaque Telegram 400 for no gain. See CLAUDE.md § Formatting.
-export function formatReminder(reminders) {
-  const lines = ["🇩🇪 Fehler des Tages — tus 5 más graves", ""];
+export function formatReminder(reminders, { cycle = 1 } = {}) {
+  // From the second cycle on, these are repeats by design — say so, so a
+  // familiar mistake reads as deliberate revision rather than a stuck job.
+  const heading =
+    cycle > 1
+      ? `🇩🇪 Fehler des Tages — repaso, vuelta ${cycle}`
+      : "🇩🇪 Fehler des Tages — tus más graves";
+  const lines = [heading, ""];
 
   reminders.forEach((reminder, index) => {
     lines.push(`${index + 1}. ❌ ${reminder.wrong} → ✅ ${reminder.right}`);
@@ -110,19 +140,72 @@ export function formatReminder(reminders) {
 }
 
 export function createGermanMistakeReader(db) {
+  async function currentCycle(chatId) {
+    const row = await db
+      .prepare(
+        `SELECT MAX(cycle) AS cycle FROM reminders_sent WHERE chat_id = ?`
+      )
+      .bind(String(chatId))
+      .first();
+    return row?.cycle || 1;
+  }
+
   return {
-    // The whole history is the pool (spaced repetition: an old severe error
-    // still deserves a reminder), newest first so the cap keeps recent ones.
-    async getAllMistakes({ chatId = "david", limit = CANDIDATE_LIMIT } = {}) {
-      const result = await db
+    // The candidates for one run: everything not yet sent in this cycle. When
+    // that comes back empty the cycle is complete, so the caller is told to
+    // start the next one rather than being handed nothing.
+    async getCandidates({ chatId = "david", limit = CANDIDATE_LIMIT } = {}) {
+      const cycle = await currentCycle(chatId);
+
+      const unsent = await db
         .prepare(
-          `SELECT category, original, corrected, explanation, created_at
-           FROM mistakes_de WHERE chat_id = ?
-           ORDER BY created_at DESC LIMIT ?`
+          `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.created_at
+             FROM mistakes_de m
+            WHERE m.chat_id = ?
+              AND m.id NOT IN (
+                SELECT mistake_id FROM reminders_sent
+                 WHERE chat_id = ? AND cycle = ?
+              )
+            ORDER BY m.created_at DESC LIMIT ?`
+        )
+        .bind(String(chatId), String(chatId), cycle, limit)
+        .all();
+
+      if ((unsent.results ?? []).length > 0) {
+        return { mistakes: unsent.results, cycle, cycleComplete: false };
+      }
+
+      // Every mistake has been shown once: open a new cycle over the full set.
+      const all = await db
+        .prepare(
+          `SELECT id, category, original, corrected, explanation, created_at
+             FROM mistakes_de WHERE chat_id = ?
+            ORDER BY created_at DESC LIMIT ?`
         )
         .bind(String(chatId), limit)
         .all();
-      return result.results ?? [];
+
+      return {
+        mistakes: all.results ?? [],
+        cycle: cycle + 1,
+        cycleComplete: true,
+      };
+    },
+
+    // Called only after Telegram accepted the message, so a failed send leaves
+    // the mistakes eligible for tomorrow instead of burning them.
+    async markSent(reminders, { chatId = "david", cycle, at = Date.now() }) {
+      if (!reminders?.length) return;
+      const sentAt = new Date(at).toISOString();
+      const statements = reminders.map((reminder) =>
+        db
+          .prepare(
+            `INSERT INTO reminders_sent (mistake_id, chat_id, cycle, sent_at)
+             VALUES (?, ?, ?, ?)`
+          )
+          .bind(Number(reminder.id), String(chatId), cycle, sentAt)
+      );
+      await db.batch(statements);
     },
   };
 }

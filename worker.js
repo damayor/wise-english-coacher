@@ -164,11 +164,17 @@ async function runGermanReminder(env) {
     return;
   }
 
+  const deChatId = env.DE_CHAT_ID || "david";
   const reader = createGermanMistakeReader(env.DB_DE);
-  const mistakes = await reader.getAllMistakes({ chatId: env.DE_CHAT_ID || "david" });
+  const { mistakes, cycle, cycleComplete } = await reader.getCandidates({
+    chatId: deChatId,
+  });
   if (!mistakes.length) {
     console.log("German reminder skipped: no mistakes recorded yet");
     return;
+  }
+  if (cycleComplete) {
+    console.log(`German reminder: cycle complete, starting cycle ${cycle}`);
   }
 
   const reminders = await selectSevereMistakes(mistakes, {
@@ -182,5 +188,9 @@ async function runGermanReminder(env) {
   }
 
   const telegram = createTelegramClient(token);
-  await telegram.sendMessage(chatId, formatReminder(reminders));
+  await telegram.sendMessage(chatId, formatReminder(reminders, { cycle }));
+
+  // Recorded only after Telegram accepted the message: if the send throws, the
+  // mistakes stay unsent and come back tomorrow rather than being skipped.
+  await reader.markSent(reminders, { chatId: deChatId, cycle });
 }
