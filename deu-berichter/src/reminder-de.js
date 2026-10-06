@@ -30,7 +30,7 @@ export function clampReminderCount(count) {
 function buildSystemPrompt(reminderCount) {
   return `Du bewertest die Fehler eines spanischsprachigen Deutschlerners (David) nach ihrer Schwere.
 
-You receive a JSON array of his past German mistakes: {id, category, original (wrong fragment), corrected (right fragment), explanation, created_at}.
+You receive a JSON array of his past German mistakes: {id, category, original (wrong fragment), corrected (right fragment), explanation, context (the sentence it came from, may be null), created_at}.
 
 Select the ${reminderCount} mistakes that would MOST mark him as B1 or below to a native ear, and drop the rest.
 
@@ -108,12 +108,28 @@ export async function selectSevereMistakes(mistakes, options = {}) {
     const id = Number(reminder.id);
     if (!offered.has(id) || seen.has(id)) continue;
     seen.add(id);
-    valid.push({ ...reminder, id });
+    // category and context come from the offered row, not the model's reply:
+    // the sentence is shown verbatim, so it must not be something paraphrased.
+    const row = offered.get(id);
+    valid.push({
+      ...reminder,
+      id,
+      category: row.category,
+      context: row.context || null,
+    });
     if (valid.length === reminderCount) break;
   }
 
   return valid;
 }
+
+// Categories where the bare fragment is hard to learn from without the sentence
+// around it. Grammar and spelling errors read fine on their own.
+const CONTEXT_CATEGORIES = new Set([
+  "Vokabeln",
+  "Kollokationen & Satzbau",
+  "Präpositionen und Verbvalenz",
+]);
 
 // Plain text, no MarkdownV2: this message is built from model output and past
 // diary text, so escaping every reserved character would be one more way to
@@ -130,6 +146,9 @@ export function formatReminder(reminders, { cycle = 1 } = {}) {
   reminders.forEach((reminder, index) => {
     lines.push(`${index + 1}. ❌ ${reminder.wrong} → ✅ ${reminder.right}`);
     if (reminder.rule) lines.push(`   [${reminder.rule}]`);
+    if (reminder.context && CONTEXT_CATEGORIES.has(reminder.category)) {
+      lines.push(`   📝 ${reminder.context}`);
+    }
     lines.push("");
   });
 
@@ -157,7 +176,7 @@ export function createGermanMistakeReader(db) {
 
       const unsent = await db
         .prepare(
-          `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.created_at
+          `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.context, m.created_at
              FROM mistakes_de m
             WHERE m.chat_id = ?
               AND m.id NOT IN (
@@ -176,7 +195,7 @@ export function createGermanMistakeReader(db) {
       // Every mistake has been shown once: open a new cycle over the full set.
       const all = await db
         .prepare(
-          `SELECT id, category, original, corrected, explanation, created_at
+          `SELECT id, category, original, corrected, explanation, context, created_at
              FROM mistakes_de WHERE chat_id = ?
             ORDER BY created_at DESC LIMIT ?`
         )

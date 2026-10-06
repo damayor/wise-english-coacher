@@ -43,7 +43,7 @@ function fetchCandidates(chatId) {
   const cycle = cycleRow[0]?.cycle || 1;
 
   const unsent = d1(
-    `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.created_at
+    `SELECT m.id, m.category, m.original, m.corrected, m.explanation, m.context, m.created_at
        FROM mistakes_de m
       WHERE m.chat_id = '${chatId}'
         AND m.id NOT IN (
@@ -56,7 +56,7 @@ function fetchCandidates(chatId) {
   if (unsent.length > 0) return { mistakes: unsent, cycle, cycleComplete: false };
 
   const all = d1(
-    `SELECT id, category, original, corrected, explanation, created_at
+    `SELECT id, category, original, corrected, explanation, context, created_at
        FROM mistakes_de WHERE chat_id = '${chatId}'
       ORDER BY created_at DESC LIMIT ${CANDIDATE_LIMIT}`
   );

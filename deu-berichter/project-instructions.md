@@ -39,7 +39,8 @@ CREATE TABLE mistakes_de (
   original TEXT NOT NULL,
   corrected TEXT NOT NULL,
   explanation TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  context TEXT
 );
 ```
 
@@ -69,6 +70,9 @@ When David pastes German text:
 2. For each individual mistake found, prepare one row:
    - `original`: the exact fragment he wrote (not the whole text)
    - `corrected`: the fixed fragment
+   - `context`: ONLY the single sentence the mistake appears in, as David
+     wrote it (uncorrected). Split the text on `.`, `!` or `?` — never store
+     the paragraph or the whole entry. Fill it for every category.
    - `category`: one of the five above
    - `explanation`: the *why*, with length and language depending on category
      (this is for his own review later — be terse, don't over-explain):
