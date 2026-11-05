@@ -53,7 +53,8 @@ CREATE TABLE mistakes (
   original TEXT NOT NULL,
   corrected TEXT NOT NULL,
   explanation TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  context TEXT
 );
 ```
 
@@ -101,6 +102,9 @@ Pick the one that names the real problem:
 2. One row per individual mistake:
    - `original`: the exact fragment he wrote (2-6 words), not the whole text
    - `corrected`: the fixed fragment
+   - `context`: ONLY the single sentence the mistake appears in, as he wrote
+     it (uncorrected). Split the text on `.`, `!` or `?`: never store the
+     paragraph or the whole entry. Fill it for every category.
    - `category`: one of the five
    - `created_at`: current UTC, ISO 8601
    - `explanation`: in English, one sentence, max 20 words, and **empty (`''`)
