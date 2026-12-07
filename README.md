@@ -114,3 +114,15 @@ fixtures/       one JSON per reply shape, used by preview and validate
 scripts/        preview, validate, eval, mistakes, quiz, set-webhook
 migrations/     D1 schema
 ```
+
+## Roadmap
+
+Next, in order (full list in [`TASKS.md`](TASKS.md) § 7):
+
+1. **n8n integration.** A workflow that sends a weekly summary of mistakes from D1 to
+   email or Google Sheets, and alerts me when the Worker fails.
+2. **Tool-use output.** Replace manual JSON parsing with a `tools` schema that requires
+   `category`, then re-run the evals to confirm 100% valid categories.
+3. **Cost tracking.** Store tokens and cost per call, and add prompt caching.
+4. **Model comparison.** Evals across Sonnet and Haiku, with several runs per model.
+5. **CI.** `pnpm validate` on every push.
