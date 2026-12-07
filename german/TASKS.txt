@@ -35,7 +35,7 @@ Task 1 — Create the D1 database [DONE]
 
 Task 2 — Schema migration [DONE]
 --------------------------
-- Added `deu-berichter/migrations/0001_initial.sql`.
+- Added `german/migrations/0001_initial.sql`.
 - Table `mistakes_de` (id, chat_id, category, original, corrected,
   explanation, created_at) + index on (chat_id, created_at).
 - Applied with `wrangler d1 execute de-berichtigung-db --remote --file=...`.
@@ -48,7 +48,7 @@ Task 3 — Connect the Cloudflare D1 MCP connector [DONE]
 
 Task 4 — Draft the custom agent / project instructions [DONE]
 ---------------------------------------------------------
-- Written to `deu-berichter/project-instructions.md`.
+- Written to `german/project-instructions.md`.
 - Single Project, two modes (correct+log, review), database_id/name fixed
   inline, fixed 5-category list, chat_id='david'.
 - Next: paste that file's content into a new Claude Project's custom

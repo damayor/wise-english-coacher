@@ -9,7 +9,7 @@ import {
   selectSevereMistakes,
   formatReminder,
   clampReminderCount,
-} from "./deu-berichter/src/reminder-de.js";
+} from "./german/src/reminder-de.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 

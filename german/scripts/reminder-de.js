@@ -6,7 +6,7 @@ import {
   clampReminderCount,
 } from "../src/reminder-de.js";
 
-// Note: this script lives in deu-berichter/, but dotenv/config and the shared
+// Note: this script lives in german/, but dotenv/config and the shared
 // Telegram client resolve against the repo root — it is run through the root
 // package.json (`pnpm reminder:de`), not from inside this folder.
 

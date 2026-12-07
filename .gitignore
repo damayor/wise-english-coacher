@@ -3,3 +3,6 @@ node_modules/
 error-log.json
 .dev.vars
 .wrangler/
+
+evals/results/
+*.zip

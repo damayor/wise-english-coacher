@@ -45,14 +45,14 @@ yarn here — a second lockfile would drift from the first.
   gives it no `migrations_dir` — this repo does not own that schema.
 - **Scheduled jobs:** `scheduled()` receives every cron on the Worker, so it dispatches on
   `event.cron` — `0 16 * * 2,5` runs the English quiz, `45 10 * * *` and `0 16 * * *` the German
-  reminder's morning and afternoon halves (`deu-berichter/src/reminder-de.js`). An unrecognised
+  reminder's morning and afternoon halves (`german/src/reminder-de.js`). An unrecognised
   cron falls back to the quiz. Cloudflare crons are UTC and do not shift for DST; all three
   hours need bumping when CET resumes.
-- **Everything German lives in `deu-berichter/`** — the D1 migrations, the Claude Project
+- **Everything German lives in `german/`** — the D1 migrations, the Claude Project
   instructions, and the reminder's module and preview script. The one exception is the
   dispatch in `worker.js`, which must stay at the root because Cloudflare deploys from there.
-  It is the only place the two languages touch: `deu-berichter/` imports `src/telegram.js`,
-  but nothing under `src/` may import from `deu-berichter/`.
+  It is the only place the two languages touch: `german/` imports `src/telegram.js`,
+  but nothing under `src/` may import from `german/`.
 - **The German reminder is a carousel, not a top-5.** `reminders_sent` records every mistake
   delivered; each run only ranks what is unsent in the current cycle, so nothing repeats until
   everything has been shown once. An exhausted cycle rolls over to the next, with the whole set
