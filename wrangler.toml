@@ -10,10 +10,12 @@ compatibility_date = "2026-09-06"
 # Daily 12:45 and 18:00 Europe/Berlin — the German reminder, split into two
 # messages. Same DST caveat as above: 10:45/16:00 UTC = 12:45/18:00 CEST
 # (summer). Bump both hours by 1 when CET resumes (~late Oct).
-# Only the 12:45 run calls the model (see deu-berichter/src/reminder-de.js);
+# Only the 12:45 run calls the model (see german/src/reminder-de.js);
 # it selects DE_REMINDER_COUNT mistakes, sends half, and stashes the rest for
 # the 18:00 run to send without a second call.
-crons = ["0 16 * * 2,5", "45 10 * * *", "0 16 * * *"]
+# German reminder PAUSED: to resume, restore
+# crons = ["0 16 * * 2,5", "45 10 * * *", "0 16 * * *"]
+crons = ["0 16 * * 2,5"]
 
 [vars]
 MODEL = "claude-sonnet-4-6"
