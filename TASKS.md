@@ -304,9 +304,9 @@ Raised 2026-09-25 after adding the twice-daily German reminder split (§ CLAUDE.
 here so the tradeoff isn't re-derived from scratch later.
 
 The mixing today: one `wrangler.toml`/`worker.js` dispatches both languages by
-`event.cron`, `deu-berichter/` imports `src/telegram.js` from the English side, and
+`event.cron`, `german/` imports `src/telegram.js` from the English side, and
 both bots' crons and D1 bindings live in the same deploy. CLAUDE.md already fences
-this off (`deu-berichter/` owns its own migrations/scripts, `src/` may never import
+this off (`german/` owns its own migrations/scripts, `src/` may never import
 from it) — the open question is whether that fence is enough or whether the two
 should be fully separate deployables.
 
@@ -316,7 +316,7 @@ should be fully separate deployables.
       weigh that against how much the shared `worker.js` dispatch is actually
       costing in confusion.
 - [ ] **If splitting for real**: `src/telegram.js` needs to be duplicated or
-      published as a shared package, since `deu-berichter/` currently reaches
+      published as a shared package, since `german/` currently reaches
       into `src/` and the constraint is nothing may import the other direction.
 - [ ] **Migrate cron ownership** — each project would own its own
       `[triggers] crons` instead of `worker.js` dispatching on `event.cron`.
@@ -334,3 +334,43 @@ should be fully separate deployables.
 - Small, incremental commits — personal PoC, not a team repo.
 - `error-log.json` grows unbounded and has no concurrency guard. Fine for one user
   typing by hand; § 2 retires it anyway.
+
+---
+
+## 7. README for the freelance AI-engineer pitch (draft: `README.draft.md`)
+
+Context: the README is the portfolio piece for automation / AI-agent job posts
+(APIs, webhooks, n8n/Make/Zapier, LLM agents, "examples you can show").
+`README.draft.md` contains only what is already true. Each item below is a section
+the draft is missing, or a claim it cannot make yet. Finish the work, then add the
+section and move `README.draft.md` over `README.md`.
+
+- [ ] **Move the current README to `docs/OPERATIONS.md`** (deploy, secrets, monitoring,
+      D1 queries). The draft already links to it.
+- [ ] **Demo.** GIF or screenshots of a real correction and a quiz, placed under the
+      title. Decide whether to publish the bot's `@handle`.
+- [ ] **Fix the empty-category bug with tool use.** Replace manual JSON parsing with a
+      `tools` schema that requires `category`, plus one retry on validation failure.
+      Re-run `pnpm eval`; target 100% valid categories. Then rewrite the paragraph in
+      "How it is evaluated" that describes the bug.
+- [ ] **Stronger eval numbers.** Run `pnpm eval -- --runs 3` and report the spread, not
+      one run. Add a model comparison table (Sonnet vs Haiku: quality, latency, cost).
+      Grow the cases past 30, with more Register and C&VP examples.
+- [ ] **Cost and token tracking.** `getFeedback` does not return `usage`. Return it,
+      store tokens and cost per call, and report cost per entry in the README.
+- [ ] **Prompt caching** on the system prompt, with before/after cost in the README.
+- [ ] **n8n workflow** (the job posts ask for it by name). Candidate: weekly mistakes
+      summary from D1 to email or Google Sheets, or a Slack alert when the Worker
+      fails. Export the workflow JSON to `integrations/n8n/` and add a README section.
+- [ ] **Monitoring and alerting section.** Today there is only `wrangler tail` and the
+      dashboard. Add failure alerts (n8n or a Telegram message to the owner), and
+      document what is watched.
+- [ ] **CI.** GitHub Action running `pnpm validate` on each push. Evals stay manual
+      (they cost money) but document how to run them.
+- [ ] **Tests.** `node:test` assertions for `src/` (see § 1.4–1.5). The README can only
+      say "tested" once these exist.
+- [ ] **Repo hygiene before sharing the link.** Check the git history for personal
+      writing samples (`error-log.json`), personal emails and chat IDs; decide whether
+      `TASKS.md` stays public.
+- [ ] **Resume the German reminder** (paused in `wrangler.toml`, 2026-12-07), or state
+      in the README that it is paused, so the "second domain" section is accurate.
